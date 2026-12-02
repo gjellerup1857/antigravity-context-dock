@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/gjellerup1857/context-dock/releases/latest"><img src="https://img.shields.io/badge/version-v1.1.1-4f46e5?style=flat-square" alt="Version v1.1.1" /></a>
+  <a href="https://github.com/gjellerup1857/context-dock/releases/latest"><img src="https://img.shields.io/badge/version-v1.1.2-4f46e5?style=flat-square" alt="Version v1.1.2" /></a>
   <img src="https://img.shields.io/badge/runtime_deps-0_(self--contained)-16a34a?style=flat-square" alt="Zero runtime dependencies" />
   <img src="https://img.shields.io/badge/chat_hook_cost-0_LLM_tokens-0284c7?style=flat-square" alt="Zero LLM tokens" />
   <img src="https://img.shields.io/badge/agy_plugin_validate-passing-16a34a?style=flat-square" alt="agy plugin validate passing" />
@@ -107,7 +107,7 @@ Context Dock reads real metrics from Antigravity's local `transcript.jsonl` (`in
 
 **macOS / Linux:**
 ```bash
-curl -fsSL https://github.com/gjellerup1857/context-dock/releases/latest/download/context-dock-v1.1.1.zip -o /tmp/context-dock.zip \
+curl -fsSL https://github.com/gjellerup1857/context-dock/releases/latest/download/context-dock-v1.1.2.zip -o /tmp/context-dock.zip \
   && unzip -q -o /tmp/context-dock.zip -d /tmp/context-dock-pkg \
   && bash /tmp/context-dock-pkg/install.sh \
   && rm -rf /tmp/context-dock.zip /tmp/context-dock-pkg
@@ -115,7 +115,7 @@ curl -fsSL https://github.com/gjellerup1857/context-dock/releases/latest/downloa
 
 **Windows (PowerShell):**
 ```powershell
-Invoke-WebRequest https://github.com/gjellerup1857/context-dock/releases/latest/download/context-dock-v1.1.1.zip -OutFile "$env:TEMP\context-dock.zip"
+Invoke-WebRequest https://github.com/gjellerup1857/context-dock/releases/latest/download/context-dock-v1.1.2.zip -OutFile "$env:TEMP\context-dock.zip"
 Expand-Archive "$env:TEMP\context-dock.zip" "$env:TEMP\context-dock-pkg" -Force
 & "$env:TEMP\context-dock-pkg\install.ps1"
 ```

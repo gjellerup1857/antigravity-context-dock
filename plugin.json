@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "context-dock",
   "displayName": "Context Dock",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Real-time Antigravity conversation health monitor with color-coded Turn Minimap, 0-token chat alerts, bloat diagnostics, and one-click Smart Handoff.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

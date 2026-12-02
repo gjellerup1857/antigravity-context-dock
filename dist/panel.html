@@ -181,6 +181,15 @@ body.inline-mode .app-shell {
   color: var(--cd-text-muted);
 }
 
+/* Sticky Topbar + Tabbar wrapper */
+.sticky-chrome {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  background: var(--cd-surface);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05);
+}
+
 /* Topbar */
 .topbar {
   display: flex;
@@ -193,6 +202,10 @@ body.inline-mode .app-shell {
   position: sticky;
   top: 0;
   z-index: 20;
+}
+
+.sticky-chrome .topbar {
+  position: static;
 }
 
 .brand {
@@ -1825,31 +1838,33 @@ container holding the app. Specify either width or maxWidth, and either height o
       </div>
     </div>
   `,r.appendChild(c),document.body.appendChild(r);let l=c.getBoundingClientRect(),m=window.innerHeight-(a.top+a.height)>=l.height+18?a.top+a.height+12:Math.max(12,a.top-l.height-12);m+l.height>window.innerHeight-10&&(m=Math.max(12,window.innerHeight-l.height-12));let f=Math.max(12,Math.min(window.innerWidth-l.width-12,a.left+a.width/2-l.width/2));c.style.top=`${m}px`,c.style.left=`${f}px`,r.addEventListener("click",async g=>{let b=g.target.closest("[data-tour-action]");if(!b)return;let I=b.getAttribute("data-tour-action");I==="next"?(y.tourStep=Math.min(i.length-1,y.tourStep+1),qs()):I==="prev"?(y.tourStep=Math.max(0,y.tourStep-1),qs()):(I==="finish"||I==="skip")&&(y.tourActive=!1,r.remove(),await Ve({onboardingCompleted:!0},!0),st(n("toastTourDone")))})}function Ce(){let e=un(y.locale);if(y.loading){ln.innerHTML='<div class="loading-state">Loading Context Dock...</div>';return}let n="";y.error?n=`<div class="card">${S(e("errorPrefix"))}${S(y.error)}</div>`:y.tab==="sessions"?n=Cw(e):y.tab==="settings"?n=Uw(e):n=Aw(e);let i=y.settings.displayMode==="both"?"Both":y.settings.displayMode==="chat_only"?"Chat":"Sidebar";ln.innerHTML=`
-    <header class="topbar">
-      <div class="brand">
-        <span class="brand-icon">${Ub}</span>
-        <span>${S(e("appName"))}</span>
-      </div>
-      <div class="topbar-actions">
-        <button class="btn btn-ghost btn-sm" data-action="replay-tour" title="${S(e("btnReplayTour"))}">? ${S(e("replayTourShort"))}</button>
-        <button class="btn btn-ghost btn-sm" data-action="toggle-lang">${S(e("langToggle"))}</button>
-        <button class="btn btn-sm" data-action="refresh">\u21BB ${S(e("refresh"))}</button>
-      </div>
-    </header>
-    <nav class="tabbar">
-      <button class="tab-btn ${y.tab==="health"?"active":""}" data-action="switch-tab" data-tab="health">
-        ${S(e("tabHealth"))}
-        ${y.analysis?`<span class="tab-pill">${y.analysis.score}</span>`:""}
-      </button>
-      <button class="tab-btn ${y.tab==="sessions"?"active":""}" data-action="switch-tab" data-tab="sessions">
-        ${S(e("tabSessions"))}
-        <span class="tab-pill">${y.sessions.length}</span>
-      </button>
-      <button class="tab-btn ${y.tab==="settings"?"active":""}" data-action="switch-tab" data-tab="settings" data-tour="step-3">
-        ${S(e("tabSettings"))}
-        <span class="tab-pill">${S(i)}</span>
-      </button>
-    </nav>
+    <div class="sticky-chrome">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-icon">${Ub}</span>
+          <span>${S(e("appName"))}</span>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-ghost btn-sm" data-action="replay-tour" title="${S(e("btnReplayTour"))}">? ${S(e("replayTourShort"))}</button>
+          <button class="btn btn-ghost btn-sm" data-action="toggle-lang">${S(e("langToggle"))}</button>
+          <button class="btn btn-sm" data-action="refresh">\u21BB ${S(e("refresh"))}</button>
+        </div>
+      </header>
+      <nav class="tabbar">
+        <button class="tab-btn ${y.tab==="health"?"active":""}" data-action="switch-tab" data-tab="health">
+          ${S(e("tabHealth"))}
+          ${y.analysis?`<span class="tab-pill">${y.analysis.score}</span>`:""}
+        </button>
+        <button class="tab-btn ${y.tab==="sessions"?"active":""}" data-action="switch-tab" data-tab="sessions">
+          ${S(e("tabSessions"))}
+          <span class="tab-pill">${y.sessions.length}</span>
+        </button>
+        <button class="tab-btn ${y.tab==="settings"?"active":""}" data-action="switch-tab" data-tab="settings" data-tour="step-3">
+          ${S(e("tabSettings"))}
+          <span class="tab-pill">${S(i)}</span>
+        </button>
+      </nav>
+    </div>
     <main class="content">
       ${n}
     </main>

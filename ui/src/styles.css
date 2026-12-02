@@ -175,6 +175,15 @@ body.inline-mode .app-shell {
   color: var(--cd-text-muted);
 }
 
+/* Sticky Topbar + Tabbar wrapper */
+.sticky-chrome {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  background: var(--cd-surface);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05);
+}
+
 /* Topbar */
 .topbar {
   display: flex;
@@ -187,6 +196,10 @@ body.inline-mode .app-shell {
   position: sticky;
   top: 0;
   z-index: 20;
+}
+
+.sticky-chrome .topbar {
+  position: static;
 }
 
 .brand {

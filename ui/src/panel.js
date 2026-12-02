@@ -662,31 +662,33 @@ function render() {
         : "Sidebar";
 
   rootEl.innerHTML = `
-    <header class="topbar">
-      <div class="brand">
-        <span class="brand-icon">${LOGO_SVG}</span>
-        <span>${escapeHtml(t("appName"))}</span>
-      </div>
-      <div class="topbar-actions">
-        <button class="btn btn-ghost btn-sm" data-action="replay-tour" title="${escapeHtml(t("btnReplayTour"))}">? ${escapeHtml(t("replayTourShort"))}</button>
-        <button class="btn btn-ghost btn-sm" data-action="toggle-lang">${escapeHtml(t("langToggle"))}</button>
-        <button class="btn btn-sm" data-action="refresh">↻ ${escapeHtml(t("refresh"))}</button>
-      </div>
-    </header>
-    <nav class="tabbar">
-      <button class="tab-btn ${state.tab === "health" ? "active" : ""}" data-action="switch-tab" data-tab="health">
-        ${escapeHtml(t("tabHealth"))}
-        ${state.analysis ? `<span class="tab-pill">${state.analysis.score}</span>` : ""}
-      </button>
-      <button class="tab-btn ${state.tab === "sessions" ? "active" : ""}" data-action="switch-tab" data-tab="sessions">
-        ${escapeHtml(t("tabSessions"))}
-        <span class="tab-pill">${state.sessions.length}</span>
-      </button>
-      <button class="tab-btn ${state.tab === "settings" ? "active" : ""}" data-action="switch-tab" data-tab="settings" data-tour="step-3">
-        ${escapeHtml(t("tabSettings"))}
-        <span class="tab-pill">${escapeHtml(modeDot)}</span>
-      </button>
-    </nav>
+    <div class="sticky-chrome">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-icon">${LOGO_SVG}</span>
+          <span>${escapeHtml(t("appName"))}</span>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-ghost btn-sm" data-action="replay-tour" title="${escapeHtml(t("btnReplayTour"))}">? ${escapeHtml(t("replayTourShort"))}</button>
+          <button class="btn btn-ghost btn-sm" data-action="toggle-lang">${escapeHtml(t("langToggle"))}</button>
+          <button class="btn btn-sm" data-action="refresh">↻ ${escapeHtml(t("refresh"))}</button>
+        </div>
+      </header>
+      <nav class="tabbar">
+        <button class="tab-btn ${state.tab === "health" ? "active" : ""}" data-action="switch-tab" data-tab="health">
+          ${escapeHtml(t("tabHealth"))}
+          ${state.analysis ? `<span class="tab-pill">${state.analysis.score}</span>` : ""}
+        </button>
+        <button class="tab-btn ${state.tab === "sessions" ? "active" : ""}" data-action="switch-tab" data-tab="sessions">
+          ${escapeHtml(t("tabSessions"))}
+          <span class="tab-pill">${state.sessions.length}</span>
+        </button>
+        <button class="tab-btn ${state.tab === "settings" ? "active" : ""}" data-action="switch-tab" data-tab="settings" data-tour="step-3">
+          ${escapeHtml(t("tabSettings"))}
+          <span class="tab-pill">${escapeHtml(modeDot)}</span>
+        </button>
+      </nav>
+    </div>
     <main class="content">
       ${bodyHtml}
     </main>
