@@ -1,0 +1,28 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "context-dock",
+  "displayName": "Context Dock",
+  "version": "1.0.0",
+  "description": "Real-time Antigravity conversation health monitor with color-coded Turn Minimap, 0-token chat alerts, bloat diagnostics, and one-click Smart Handoff.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Show my current conversation context health and color-coded turn minimap (/context)",
+    "Prepare a clean Smart Handoff summary to continue this task in a fresh conversation (/handoff)",
+    "Open Context Dock settings to configure chat alerts, sidebar display, and token thresholds (/context-dock)"
+  ],
+  "author": {
+    "name": "gjellerup1857",
+    "url": "https://www.linkedin.com/in/gjellerup1857"
+  },
+  "homepage": "https://github.com/gjellerup1857/context-dock",
+  "repository": "https://github.com/gjellerup1857/context-dock",
+  "license": "MIT",
+  "keywords": [
+    "context",
+    "tokens",
+    "health",
+    "handoff",
+    "mcp-app",
+    "productivity"
+  ]
+}

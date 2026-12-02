@@ -1,0 +1,708 @@
+/**
+ * Context Dock Side Panel (`aux_pane`) & Left Sidebar (`global`) UI
+ *
+ * Features:
+ *  - Live 5-dimension Context Health Gauge + Horizontal/Vertical Turn Minimap + Top 5 Culprits
+ *  - Multi-session local health overview with 1-click switch
+ *  - Built-in Smart Handoff distiller & 1-click fresh conversation launcher
+ *  - Full Display Mode (Both / Chat Only / Sidebar Only) & Alert Trigger Settings synced with Hooks
+ *  - 3-Step Dimmed Spotlight Onboarding Tour on first open (replayable anytime)
+ */
+
+import { App } from "@modelcontextprotocol/ext-apps";
+import {
+  LOGO_SVG,
+  bandLabel,
+  copyToClipboard,
+  createTranslator,
+  detectLocale,
+  dispatchSmartHandoff,
+  escapeHtml,
+  fmtTok,
+  renderCulpritsList,
+  renderHealthHero,
+  renderTurnMinimap,
+  syncHostTheme,
+} from "./shared.js";
+
+const rootEl = document.getElementById("app");
+const isMockMode = Boolean(window.__CONTEXT_DOCK_MOCK__);
+
+let app = null;
+let state = {
+  loading: !isMockMode,
+  error: "",
+  tab: "health", // "health" | "sessions" | "settings"
+  showHandoffView: false,
+  selectedTurnIndex: -1,
+  selectedConversationId: "",
+  locale: "zh-TW",
+  settings: {
+    displayMode: "both",
+    chatTrigger: "threshold",
+    minimapOrientation: "horizontal",
+    warnTokens: 120000,
+    orangeTokens: 250000,
+    redTokens: 400000,
+    contextWindowTokens: 1000000,
+    onboardingCompleted: false,
+    locale: "auto",
+  },
+  analysis: null,
+  handoff: null,
+  compactCommand: "/compact",
+  sessions: [],
+  handoffOpts: {
+    includeGoal: true,
+    includeRecentRequests: true,
+    includeFiles: true,
+    includeGit: true,
+    includeTranscriptRef: true,
+    customNote: "",
+  },
+  handoffPromptEdited: "",
+  tourActive: false,
+  tourStep: 0, // 0, 1, 2
+  toastMsg: "",
+};
+
+let toastTimer = null;
+
+function showToast(msg) {
+  state.toastMsg = msg;
+  renderToastOnly();
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    state.toastMsg = "";
+    renderToastOnly();
+  }, 3200);
+}
+
+function renderToastOnly() {
+  const existing = document.getElementById("cd-toast");
+  if (existing) existing.remove();
+  if (!state.toastMsg) return;
+  const div = document.createElement("div");
+  div.id = "cd-toast";
+  div.className = "toast";
+  div.textContent = state.toastMsg;
+  document.body.appendChild(div);
+}
+
+function applyPayload(payload, preserveTab = false) {
+  if (!payload || payload.ok === false) {
+    state.error = payload?.error || "Failed to load state";
+    state.loading = false;
+    render();
+    return;
+  }
+  state.loading = false;
+  state.error = "";
+  if (payload.settings) state.settings = payload.settings;
+  state.locale = detectLocale(state.settings.locale);
+  if (payload.analysis) {
+    state.analysis = payload.analysis;
+    state.selectedConversationId = payload.analysis.conversationId || state.selectedConversationId;
+    if (
+      state.selectedTurnIndex < 0 ||
+      state.selectedTurnIndex >= (payload.analysis.turns?.length || 0)
+    ) {
+      state.selectedTurnIndex = Math.max(0, (payload.analysis.turns?.length || 1) - 1);
+    }
+  }
+  if (payload.handoff) {
+    state.handoff = payload.handoff;
+    state.handoffPromptEdited = payload.handoff.prompt || "";
+  }
+  if (payload.compactCommand) state.compactCommand = payload.compactCommand;
+  if (Array.isArray(payload.sessions)) state.sessions = payload.sessions;
+  if (!preserveTab && payload.initialTab) {
+    state.tab = payload.initialTab;
+  }
+
+  // Trigger spotlight tour automatically on first open if not completed
+  if (
+    !state.settings.onboardingCompleted &&
+    !state.tourActive &&
+    state.tab === "health" &&
+    !state.showHandoffView
+  ) {
+    state.tourActive = true;
+    state.tourStep = 0;
+  }
+  render();
+}
+
+async function callServer(name, args = {}) {
+  if (isMockMode) {
+    if (name === "cd_update_settings") {
+      state.settings = { ...state.settings, ...args };
+      state.locale = detectLocale(state.settings.locale);
+      render();
+      return { ok: true };
+    }
+    return { ok: true };
+  }
+  if (!app) return null;
+  const res = await app.callServerTool({ name, arguments: args });
+  return res?.structuredContent || null;
+}
+
+async function refreshState(conversationId = state.selectedConversationId) {
+  try {
+    const payload = await callServer("cd_get_state", {
+      conversationId: conversationId || undefined,
+      includeSessions: true,
+    });
+    if (payload) applyPayload(payload, true);
+  } catch (err) {
+    const t = createTranslator(state.locale);
+    showToast(`${t("errorPrefix")}${err.message || err}`);
+  }
+}
+
+async function updateSettings(patch, silent = false) {
+  const t = createTranslator(state.locale);
+  try {
+    const payload = await callServer("cd_update_settings", {
+      ...patch,
+      conversationId: state.selectedConversationId || undefined,
+    });
+    if (payload && payload.analysis) {
+      applyPayload(payload, true);
+    } else {
+      state.settings = { ...state.settings, ...patch };
+      state.locale = detectLocale(state.settings.locale);
+      render();
+    }
+    if (!silent) showToast(t("toastSaved"));
+  } catch (err) {
+    showToast(`${t("errorPrefix")}${err.message || err}`);
+  }
+}
+
+async function rebuildHandoff() {
+  const t = createTranslator(state.locale);
+  try {
+    const payload = await callServer("cd_build_handoff", {
+      conversationId: state.selectedConversationId || undefined,
+      ...state.handoffOpts,
+    });
+    if (payload?.handoff) {
+      state.handoff = payload.handoff;
+      state.handoffPromptEdited = payload.handoff.prompt || "";
+      render();
+    }
+  } catch (err) {
+    showToast(`${t("errorPrefix")}${err.message || err}`);
+  }
+}
+
+function renderHealthTab(t) {
+  if (state.showHandoffView) {
+    const h = state.handoff || { prompt: "", estimatedPromptTokens: 0, estimatedSavedTokens: 0 };
+    return `
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">${escapeHtml(t("handoffTitle"))}</div>
+            <div class="card-subtitle">${escapeHtml(t("handoffPromptSize", { size: fmtTok(h.estimatedPromptTokens) }))}</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span class="saving-pill">${escapeHtml(t("handoffSaving", { saved: fmtTok(h.estimatedSavedTokens) }))}</span>
+            <button class="btn btn-sm" data-action="close-handoff">${escapeHtml(t("btnBackHealth"))}</button>
+          </div>
+        </div>
+        <div class="toggle-row">
+          <label class="check-label"><input type="checkbox" data-handoff-opt="includeGoal" ${state.handoffOpts.includeGoal ? "checked" : ""}/> ${escapeHtml(t("optGoal"))}</label>
+          <label class="check-label"><input type="checkbox" data-handoff-opt="includeRecentRequests" ${state.handoffOpts.includeRecentRequests ? "checked" : ""}/> ${escapeHtml(t("optRecent"))}</label>
+          <label class="check-label"><input type="checkbox" data-handoff-opt="includeFiles" ${state.handoffOpts.includeFiles ? "checked" : ""}/> ${escapeHtml(t("optFiles"))}</label>
+          <label class="check-label"><input type="checkbox" data-handoff-opt="includeGit" ${state.handoffOpts.includeGit ? "checked" : ""}/> ${escapeHtml(t("optGit"))}</label>
+          <label class="check-label"><input type="checkbox" data-handoff-opt="includeTranscriptRef" ${state.handoffOpts.includeTranscriptRef ? "checked" : ""}/> ${escapeHtml(t("optRef"))}</label>
+        </div>
+        <input class="input" id="handoff-custom-note" style="margin-bottom:8px;font-family:var(--cd-font);" placeholder="${escapeHtml(t("customNotePlaceholder"))}" value="${escapeHtml(state.handoffOpts.customNote)}" />
+        <textarea class="textarea" id="handoff-prompt-box">${escapeHtml(state.handoffPromptEdited || h.prompt)}</textarea>
+        <div class="action-bar" style="margin-top:10px;">
+          <button class="btn btn-primary btn-grow" data-action="launch-handoff">${escapeHtml(t("btnLaunchNew"))}</button>
+          <button class="btn" data-action="copy-handoff">${escapeHtml(t("btnCopyHandoff"))}</button>
+        </div>
+      </div>
+    `;
+  }
+
+  const a = state.analysis || {};
+  const isDanger = a.band === "rot" || a.band === "fatigued";
+
+  return `
+    ${
+      state.settings.displayMode === "chat_only"
+        ? `
+        <div class="notice-banner">
+          <span>${escapeHtml(t("chatOnlyBanner"))}</span>
+          <button class="btn btn-sm btn-primary" data-action="restore-both">${escapeHtml(t("btnRestoreBoth"))}</button>
+        </div>
+      `
+        : ""
+    }
+    <div data-tour="step-1" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="card">
+        ${renderHealthHero(a, t)}
+      </div>
+      <div class="card">
+        ${renderTurnMinimap({
+          analysis: a,
+          selectedTurnIndex: state.selectedTurnIndex,
+          orientation: state.settings.minimapOrientation,
+          t,
+        })}
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">${escapeHtml(t("culpritsTitle"))}</div>
+      </div>
+      ${renderCulpritsList(a, t, 5)}
+    </div>
+    <div class="action-bar" data-tour="step-2">
+      <button class="btn ${isDanger ? "btn-danger-cta" : "btn-primary"} btn-grow" data-action="open-handoff">
+        ${escapeHtml(t("btnHandoff"))}
+      </button>
+      <button class="btn" data-action="copy-compact">${escapeHtml(t("btnCopyCompact"))}</button>
+    </div>
+  `;
+}
+
+function renderSessionsTab(t) {
+  const list = state.sessions || [];
+  return `
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">${escapeHtml(t("sessionsTitle"))} (${list.length})</div>
+          <div class="card-subtitle">${escapeHtml(t("sessionsSub"))}</div>
+        </div>
+      </div>
+      ${
+        list.length === 0
+          ? `<div class="card-subtitle">${escapeHtml(t("sessionsEmpty"))}</div>`
+          : `
+            <div class="session-list">
+              ${list
+                .map((s) => {
+                  const isSel = s.conversationId === state.selectedConversationId;
+                  return `
+                    <button class="session-item ${isSel ? "selected" : ""}" data-action="select-session" data-cid="${escapeHtml(s.conversationId)}">
+                      <div class="session-item-left">
+                        <div class="session-score-pill band-${escapeHtml(s.band)}">${s.score}</div>
+                        <div class="session-item-meta">
+                          <div class="session-item-title">${escapeHtml(s.title || s.conversationId)}</div>
+                          <div class="session-item-sub">
+                            ${fmtTok(s.totalCtxTokens)} tok · ${s.userTurns} turns · ${s.compactions} compactions
+                            ${s.isActive ? ` · <strong>${escapeHtml(t("activeBadge"))}</strong>` : ""}
+                          </div>
+                        </div>
+                      </div>
+                      <span class="band-badge band-${escapeHtml(s.band)}">${escapeHtml(bandLabel(s.band, t))}</span>
+                    </button>
+                  `;
+                })
+                .join("")}
+            </div>
+          `
+      }
+    </div>
+  `;
+}
+
+function renderSettingsTab(t) {
+  const s = state.settings;
+  const modes = [
+    { id: "both", title: t("modeBothTitle"), desc: t("modeBothDesc") },
+    { id: "chat_only", title: t("modeChatTitle"), desc: t("modeChatDesc") },
+    { id: "sidebar_only", title: t("modeSidebarTitle"), desc: t("modeSidebarDesc") },
+  ];
+  const triggers = [
+    { id: "threshold", title: t("trigThresholdTitle"), desc: t("trigThresholdDesc") },
+    { id: "every_turn", title: t("trigEveryTitle"), desc: t("trigEveryDesc") },
+    { id: "critical", title: t("trigCriticalTitle"), desc: t("trigCriticalDesc") },
+    { id: "off", title: t("trigOffTitle"), desc: t("trigOffDesc") },
+  ];
+
+  return `
+    <div class="card settings-group">
+      <div>
+        <div class="card-title">${escapeHtml(t("settingsDisplayTitle"))}</div>
+        <div class="card-subtitle">${escapeHtml(t("settingsDisplaySub"))}</div>
+      </div>
+      <div class="radio-cards">
+        ${modes
+          .map(
+            (m) => `
+            <div class="radio-card ${s.displayMode === m.id ? "selected" : ""}" data-action="set-display-mode" data-val="${m.id}">
+              <div class="radio-card-title">
+                <span>${escapeHtml(m.title)}</span>
+                <span>${s.displayMode === m.id ? "●" : "○"}</span>
+              </div>
+              <div class="radio-card-desc">${escapeHtml(m.desc)}</div>
+            </div>
+          `
+          )
+          .join("")}
+      </div>
+    </div>
+
+    <div class="card settings-group">
+      <div>
+        <div class="card-title">${escapeHtml(t("settingsTriggerTitle"))}</div>
+        <div class="card-subtitle">${escapeHtml(t("settingsTriggerSub"))}</div>
+      </div>
+      <div class="trigger-list">
+        ${triggers
+          .map(
+            (tr) => `
+            <div class="radio-card ${s.chatTrigger === tr.id ? "selected" : ""}" data-action="set-chat-trigger" data-val="${tr.id}">
+              <div class="radio-card-title">
+                <span>${escapeHtml(tr.title)}</span>
+                <span>${s.chatTrigger === tr.id ? "●" : "○"}</span>
+              </div>
+              <div class="radio-card-desc">${escapeHtml(tr.desc)}</div>
+            </div>
+          `
+          )
+          .join("")}
+      </div>
+    </div>
+
+    <div class="card settings-group">
+      <div class="card-title">${escapeHtml(t("settingsThresholdsTitle"))}</div>
+      <div class="threshold-grid">
+        <label class="field-label">
+          ${escapeHtml(t("lblWarn"))}
+          <input class="input" id="inp-warn" type="number" step="10000" min="10000" value="${s.warnTokens}" />
+        </label>
+        <label class="field-label">
+          ${escapeHtml(t("lblOrange"))}
+          <input class="input" id="inp-orange" type="number" step="10000" min="30000" value="${s.orangeTokens}" />
+        </label>
+        <label class="field-label">
+          ${escapeHtml(t("lblRed"))}
+          <input class="input" id="inp-red" type="number" step="10000" min="60000" value="${s.redTokens}" />
+        </label>
+      </div>
+      <div class="action-bar">
+        <button class="btn btn-primary" data-action="save-thresholds">${escapeHtml(t("btnSaveThresholds"))}</button>
+        <button class="btn" data-action="reset-defaults">${escapeHtml(t("btnResetDefaults"))}</button>
+      </div>
+    </div>
+
+    <div class="card settings-group">
+      <div class="card-title">${escapeHtml(t("settingsTourTitle"))}</div>
+      <div class="card-subtitle">${escapeHtml(t("settingsTourDesc"))}</div>
+      <div>
+        <button class="btn" data-action="replay-tour">${escapeHtml(t("btnReplayTour"))}</button>
+      </div>
+    </div>
+  `;
+}
+
+function positionSpotlightOverlay() {
+  const existing = document.getElementById("cd-spotlight-root");
+  if (existing) existing.remove();
+  if (!state.tourActive) return;
+
+  const t = createTranslator(state.locale);
+  const steps = [
+    { selector: '[data-tour="step-1"]', title: t("tour1Title"), body: t("tour1Body") },
+    { selector: '[data-tour="step-2"]', title: t("tour2Title"), body: t("tour2Body") },
+    { selector: '[data-tour="step-3"]', title: t("tour3Title"), body: t("tour3Body") },
+  ];
+  const step = steps[state.tourStep] || steps[0];
+  const target = document.querySelector(step.selector);
+
+  const wrapper = document.createElement("div");
+  wrapper.id = "cd-spotlight-root";
+  wrapper.className = "spotlight-backdrop";
+
+  let rect = { top: 80, left: 20, width: window.innerWidth - 40, height: 140 };
+  if (target) {
+    target.scrollIntoView({ behavior: "instant", block: "nearest" });
+    const r = target.getBoundingClientRect();
+    const pad = 6;
+    rect = {
+      top: Math.max(4, r.top - pad),
+      left: Math.max(4, r.left - pad),
+      width: Math.min(window.innerWidth - 8, r.width + pad * 2),
+      height: Math.min(window.innerHeight - 16, r.height + pad * 2),
+    };
+  }
+
+  const cutout = document.createElement("div");
+  cutout.className = "spotlight-cutout";
+  cutout.style.top = `${rect.top}px`;
+  cutout.style.left = `${rect.left}px`;
+  cutout.style.width = `${rect.width}px`;
+  cutout.style.height = `${rect.height}px`;
+  wrapper.appendChild(cutout);
+
+  const card = document.createElement("div");
+  card.className = "spotlight-card";
+  const isLast = state.tourStep === steps.length - 1;
+  card.innerHTML = `
+    <div class="spotlight-step-tag">${escapeHtml(t("tourStepTag", { cur: state.tourStep + 1, total: steps.length }))}</div>
+    <h3 class="spotlight-title">${escapeHtml(step.title)}</h3>
+    <p class="spotlight-body">${escapeHtml(step.body)}</p>
+    <div class="spotlight-footer">
+      <div class="spotlight-dots">
+        ${steps.map((_, i) => `<span class="spotlight-dot ${i === state.tourStep ? "active" : ""}"></span>`).join("")}
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button class="btn btn-ghost btn-sm" data-tour-action="skip">${escapeHtml(t("tourSkip"))}</button>
+        ${state.tourStep > 0 ? `<button class="btn btn-sm" data-tour-action="prev">${escapeHtml(t("tourPrev"))}</button>` : ""}
+        <button class="btn btn-primary btn-sm" data-tour-action="${isLast ? "finish" : "next"}">${escapeHtml(isLast ? t("tourFinish") : t("tourNext"))}</button>
+      </div>
+    </div>
+  `;
+  wrapper.appendChild(card);
+  document.body.appendChild(wrapper);
+
+  // Position card intelligently below or above cutout without overflowing viewport
+  const cardRect = card.getBoundingClientRect();
+  const spaceBelow = window.innerHeight - (rect.top + rect.height);
+  let cardTop =
+    spaceBelow >= cardRect.height + 18
+      ? rect.top + rect.height + 12
+      : Math.max(12, rect.top - cardRect.height - 12);
+  if (cardTop + cardRect.height > window.innerHeight - 10) {
+    cardTop = Math.max(12, window.innerHeight - cardRect.height - 12);
+  }
+  let cardLeft = Math.max(
+    12,
+    Math.min(window.innerWidth - cardRect.width - 12, rect.left + rect.width / 2 - cardRect.width / 2)
+  );
+  card.style.top = `${cardTop}px`;
+  card.style.left = `${cardLeft}px`;
+
+  wrapper.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-tour-action]");
+    if (!btn) return;
+    const act = btn.getAttribute("data-tour-action");
+    if (act === "next") {
+      state.tourStep = Math.min(steps.length - 1, state.tourStep + 1);
+      positionSpotlightOverlay();
+    } else if (act === "prev") {
+      state.tourStep = Math.max(0, state.tourStep - 1);
+      positionSpotlightOverlay();
+    } else if (act === "finish" || act === "skip") {
+      state.tourActive = false;
+      wrapper.remove();
+      await updateSettings({ onboardingCompleted: true }, true);
+      showToast(t("toastTourDone"));
+    }
+  });
+}
+
+function render() {
+  const t = createTranslator(state.locale);
+  if (state.loading) {
+    rootEl.innerHTML = `<div class="loading-state">Loading Context Dock...</div>`;
+    return;
+  }
+
+  let bodyHtml = "";
+  if (state.error) {
+    bodyHtml = `<div class="card">${escapeHtml(t("errorPrefix"))}${escapeHtml(state.error)}</div>`;
+  } else if (state.tab === "sessions") {
+    bodyHtml = renderSessionsTab(t);
+  } else if (state.tab === "settings") {
+    bodyHtml = renderSettingsTab(t);
+  } else {
+    bodyHtml = renderHealthTab(t);
+  }
+
+  const modeDot =
+    state.settings.displayMode === "both"
+      ? "Both"
+      : state.settings.displayMode === "chat_only"
+        ? "Chat"
+        : "Sidebar";
+
+  rootEl.innerHTML = `
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon">${LOGO_SVG}</span>
+        <span>${escapeHtml(t("appName"))}</span>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn btn-ghost btn-sm" data-action="replay-tour" title="${escapeHtml(t("btnReplayTour"))}">? ${escapeHtml(t("replayTourShort"))}</button>
+        <button class="btn btn-ghost btn-sm" data-action="toggle-lang">${escapeHtml(t("langToggle"))}</button>
+        <button class="btn btn-sm" data-action="refresh">↻ ${escapeHtml(t("refresh"))}</button>
+      </div>
+    </header>
+    <nav class="tabbar">
+      <button class="tab-btn ${state.tab === "health" ? "active" : ""}" data-action="switch-tab" data-tab="health">
+        ${escapeHtml(t("tabHealth"))}
+        ${state.analysis ? `<span class="tab-pill">${state.analysis.score}</span>` : ""}
+      </button>
+      <button class="tab-btn ${state.tab === "sessions" ? "active" : ""}" data-action="switch-tab" data-tab="sessions">
+        ${escapeHtml(t("tabSessions"))}
+        <span class="tab-pill">${state.sessions.length}</span>
+      </button>
+      <button class="tab-btn ${state.tab === "settings" ? "active" : ""}" data-action="switch-tab" data-tab="settings" data-tour="step-3">
+        ${escapeHtml(t("tabSettings"))}
+        <span class="tab-pill">${escapeHtml(modeDot)}</span>
+      </button>
+    </nav>
+    <main class="content">
+      ${bodyHtml}
+    </main>
+  `;
+
+  renderToastOnly();
+  requestAnimationFrame(positionSpotlightOverlay);
+}
+
+// Event delegation
+rootEl.addEventListener("click", async (e) => {
+  const el = e.target.closest("[data-action]");
+  if (!el) return;
+  const action = el.getAttribute("data-action");
+  const t = createTranslator(state.locale);
+
+  if (action === "switch-tab") {
+    state.tab = el.getAttribute("data-tab") || "health";
+    state.showHandoffView = false;
+    state.tourActive = false;
+    render();
+  } else if (action === "toggle-lang") {
+    const nextLocale = state.locale === "zh-TW" ? "en" : "zh-TW";
+    state.locale = nextLocale;
+    await updateSettings({ locale: nextLocale }, true);
+  } else if (action === "refresh") {
+    await refreshState();
+    showToast(t("toastRefreshed"));
+  } else if (action === "select-turn") {
+    state.selectedTurnIndex = Number(el.getAttribute("data-idx"));
+    render();
+  } else if (action === "set-orient") {
+    const orient = el.getAttribute("data-orient");
+    await updateSettings({ minimapOrientation: orient }, true);
+  } else if (action === "open-handoff") {
+    state.showHandoffView = true;
+    state.tourActive = false;
+    render();
+  } else if (action === "close-handoff") {
+    state.showHandoffView = false;
+    render();
+  } else if (action === "launch-handoff") {
+    const ta = document.getElementById("handoff-prompt-box");
+    const text = ta ? ta.value : state.handoffPromptEdited;
+    await dispatchSmartHandoff(app, text, showToast, t);
+  } else if (action === "copy-handoff") {
+    const ta = document.getElementById("handoff-prompt-box");
+    const text = ta ? ta.value : state.handoffPromptEdited;
+    await copyToClipboard(text);
+    showToast(t("toastCopied"));
+  } else if (action === "copy-compact") {
+    await copyToClipboard(state.compactCommand || "/compact");
+    showToast(t("toastCopied"));
+  } else if (action === "select-session") {
+    const cid = el.getAttribute("data-cid");
+    state.selectedConversationId = cid;
+    state.selectedTurnIndex = -1;
+    state.tab = "health";
+    state.showHandoffView = false;
+    await refreshState(cid);
+  } else if (action === "set-display-mode") {
+    await updateSettings({ displayMode: el.getAttribute("data-val") });
+  } else if (action === "set-chat-trigger") {
+    await updateSettings({ chatTrigger: el.getAttribute("data-val") });
+  } else if (action === "restore-both") {
+    await updateSettings({ displayMode: "both" });
+  } else if (action === "save-thresholds") {
+    const warnTokens = Number(document.getElementById("inp-warn")?.value);
+    const orangeTokens = Number(document.getElementById("inp-orange")?.value);
+    const redTokens = Number(document.getElementById("inp-red")?.value);
+    await updateSettings({ warnTokens, orangeTokens, redTokens });
+  } else if (action === "reset-defaults") {
+    await updateSettings({
+      displayMode: "both",
+      chatTrigger: "threshold",
+      minimapOrientation: "horizontal",
+      warnTokens: 120000,
+      orangeTokens: 250000,
+      redTokens: 400000,
+    });
+  } else if (action === "replay-tour") {
+    state.tab = "health";
+    state.showHandoffView = false;
+    state.tourActive = true;
+    state.tourStep = 0;
+    render();
+  }
+});
+
+rootEl.addEventListener("change", async (e) => {
+  const opt = e.target.getAttribute?.("data-handoff-opt");
+  if (opt) {
+    state.handoffOpts[opt] = Boolean(e.target.checked);
+    await rebuildHandoff();
+  }
+});
+
+rootEl.addEventListener("input", (e) => {
+  if (e.target.id === "handoff-prompt-box") {
+    state.handoffPromptEdited = e.target.value;
+  } else if (e.target.id === "handoff-custom-note") {
+    state.handoffOpts.customNote = e.target.value;
+    clearTimeout(window.__cdNoteDebounce);
+    window.__cdNoteDebounce = setTimeout(rebuildHandoff, 350);
+  }
+});
+
+window.addEventListener("resize", () => {
+  if (state.tourActive) positionSpotlightOverlay();
+});
+
+// Bootstrap
+async function init() {
+  if (isMockMode) {
+    const mock = window.__CONTEXT_DOCK_MOCK__;
+    if (mock.theme) document.documentElement.setAttribute("data-theme", mock.theme);
+    if (mock.tourStep !== undefined) {
+      state.tourActive = true;
+      state.tourStep = mock.tourStep;
+    }
+    applyPayload(mock.payload, false);
+    if (mock.tab) {
+      state.tab = mock.tab;
+      if (mock.tab !== "health") state.tourActive = false;
+      render();
+    }
+    return;
+  }
+
+  app = new App({ name: "Context Dock", version: "1.0.0" });
+  app.ontoolresult = (result) => {
+    if (result?.structuredContent) {
+      applyPayload(result.structuredContent, false);
+    }
+  };
+  app.onhostcontextchanged = (ctx) => {
+    syncHostTheme(ctx);
+  };
+
+  try {
+    await app.connect();
+    syncHostTheme(app.getHostContext?.());
+    // Wait briefly for initial ontoolresult; if opened directly without payload, fetch state
+    setTimeout(() => {
+      if (state.loading) refreshState("");
+    }, 250);
+  } catch (err) {
+    state.loading = false;
+    state.error = err?.message || String(err);
+    render();
+  }
+}
+
+init();
