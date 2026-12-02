@@ -1,18 +1,18 @@
 /**
  * Context Dock Dedicated Micro Inline Chat Card (`/context` & `/handoff`)
  *
- * Designed as a bounded, clean micro card (max-width: 348px for `/context`, 480px for `/handoff`)
- * on a transparent canvas (`prefersBorder: false`), never stretching awkwardly across wide chat panes.
+ * Crafted editorial typography (minimum 14px), zero emoji (1.5px vector icons),
+ * bounded width (max-width: 404px for status card, 540px for handoff) on a transparent canvas.
  */
 
 import { App } from "@modelcontextprotocol/ext-apps";
 import {
   DEFAULT_UI_COLORS,
+  ICONS,
   LOGO_SVG,
   applyCustomAppearance,
   bandAdvice,
   bandColorVar,
-  bandLabel,
   copyToClipboard,
   createTranslator,
   detectLocale,
@@ -30,7 +30,7 @@ let state = {
   loading: !isMockMode,
   error: "",
   mode: "health", // "health" | "handoff"
-  selectedSegIndex: -1, // -1 = collapsed; >= 0 = inspecting bucket/turn
+  selectedSegIndex: -1,
   culpritsExpanded: false,
   locale: "zh-TW",
   settings: {
@@ -119,11 +119,6 @@ async function rebuildHandoff() {
   }
 }
 
-/**
- * Downsample turns into 12 clean, evenly-proportioned rounded-rect segments.
- * - <= 12 turns: each turn gets 1 segment, remaining slots stay neutral grey track.
- * - > 12 turns: evenly bucketed into 12 segments showing worst/end health + compaction tick.
- */
 function buildMicroSegments(turns = []) {
   const TOTAL = 12;
   if (!Array.isArray(turns) || turns.length === 0) {
@@ -172,10 +167,10 @@ function buildMicroSegments(turns = []) {
 
 function bandHeading(band, isZh) {
   if (isZh) {
-    if (band === "rot") return "Context Rot 建議開新對話";
-    if (band === "fatigued") return "Fatigued 注意力疲勞";
-    if (band === "drifting") return "Drifting 開始膨脹";
-    return "Healthy 健康清晰";
+    if (band === "rot") return "建議開新對話";
+    if (band === "fatigued") return "注意力疲勞";
+    if (band === "drifting") return "開始膨脹";
+    return "健康清晰";
   }
   if (band === "rot") return "Context Rot";
   if (band === "fatigued") return "Fatigued";
@@ -199,9 +194,7 @@ function renderMicroHealth(t) {
 
   const segHtml = segments
     .map((seg, idx) => {
-      if (seg.empty) {
-        return `<span class="micro-seg empty"></span>`;
-      }
+      if (seg.empty) return `<span class="micro-seg empty"></span>`;
       const tick = seg.compacted
         ? `<span class="micro-comp-tick" title="${escapeHtml(t("legendCompaction"))}"></span>`
         : "";
@@ -209,14 +202,10 @@ function renderMicroHealth(t) {
     })
     .join("");
 
-  const metricsText = isZh
-    ? `上下文 ${fmtTok(a.totalCtxTokens)} tok · ${a.userTurns || 0} 輪 · ${a.compactions || 0} 次壓縮`
-    : `Context ${fmtTok(a.totalCtxTokens)} tok · ${a.userTurns || 0} turns · ${a.compactions || 0} compactions`;
-
   const detailHtml = selectedSeg
     ? `
       <div class="micro-turn-detail">
-        <div style="display:flex;justify-content:space-between;gap:6px;font-weight:700;color:var(--cd-text);">
+        <div style="display:flex;justify-content:space-between;gap:8px;font-weight:700;color:var(--cd-text);">
           <span>${escapeHtml(selectedSeg.label)} · ${selectedSeg.score}/100</span>
           <span style="font-family:var(--cd-mono);font-weight:600;">${fmtTok(selectedSeg.endTokens)} (+${fmtTok(selectedSeg.deltaTokens)})</span>
         </div>
@@ -238,7 +227,7 @@ function renderMicroHealth(t) {
                 <span class="micro-culprit-text" title="${escapeHtml(c.targetHint || "")}">
                   #${c.turnIndex} ${escapeHtml(c.toolName || "step")}${c.targetHint ? ` · ${escapeHtml(c.targetHint)}` : ""}
                 </span>
-                <span class="culprit-delta" style="padding:1px 6px;font-size:12px;">+${fmtTok(c.deltaTokens)}</span>
+                <span class="culprit-delta">+${fmtTok(c.deltaTokens)}</span>
               </div>
             `
             )
@@ -249,36 +238,63 @@ function renderMicroHealth(t) {
 
   return `
     <div class="inline-micro-card card-band-${escapeHtml(band)}">
-      <div class="micro-top">
-        <div class="micro-status-title" style="color:${bandColorVar(band)}">
-          <span class="status-dot dot-${escapeHtml(band)}"></span>
-          <span>${escapeHtml(bandHeading(band, isZh))}</span>
+      <div class="micro-header">
+        <div class="micro-title-block">
+          <div class="micro-status-title" style="color:${bandColorVar(band)}">
+            <span class="status-dot dot-${escapeHtml(band)}"></span>
+            <span>${escapeHtml(bandHeading(band, isZh))}</span>
+          </div>
+          <div class="micro-sub-brand">Context Dock</div>
         </div>
-        <div class="micro-score-wrap">
-          <span class="micro-score" style="color:${bandColorVar(band)}">${a.score ?? 100}</span>
-          <button type="button" class="micro-icon-btn" data-action="toggle-lang" title="Switch language">${escapeHtml(t("langToggle"))}</button>
-          <button type="button" class="micro-icon-btn" data-action="refresh" title="${escapeHtml(t("refresh"))}">↻</button>
+        <div class="micro-score-cluster">
+          <div class="micro-score-figure">
+            <span class="micro-score" style="color:${bandColorVar(band)}">${a.score ?? 100}</span>
+            <span class="micro-score-den">/100</span>
+          </div>
+          <div class="micro-util-btns">
+            <button type="button" class="micro-icon-btn" data-action="toggle-lang" title="Switch language">${escapeHtml(t("langToggle"))}</button>
+            <button type="button" class="micro-icon-btn" data-action="refresh" title="${escapeHtml(t("refresh"))}">${ICONS.refresh}</button>
+          </div>
         </div>
       </div>
 
       <div class="micro-segments">${segHtml}</div>
 
-      <div class="micro-metrics">${escapeHtml(metricsText)}</div>
+      <div class="micro-kpi-trio">
+        <div class="micro-kpi-cell">
+          <span class="micro-kpi-num">${fmtTok(a.totalCtxTokens)}</span>
+          <span class="micro-kpi-lbl">${escapeHtml(t("kpiTokens"))}</span>
+        </div>
+        <div class="micro-kpi-cell">
+          <span class="micro-kpi-num">${a.userTurns || 0}</span>
+          <span class="micro-kpi-lbl">${escapeHtml(t("kpiTurns"))}</span>
+        </div>
+        <div class="micro-kpi-cell">
+          <span class="micro-kpi-num">${a.compactions || 0}</span>
+          <span class="micro-kpi-lbl">${escapeHtml(t("kpiCompactions"))}</span>
+        </div>
+      </div>
+
       <div class="micro-advice">${escapeHtml(bandAdvice(band, t))}</div>
 
       ${detailHtml}
 
       <div class="micro-action-strip">
-        <div class="micro-action-left">
-          <button type="button" class="micro-btn ${isDanger ? "micro-btn-danger" : "micro-btn-cta"}" data-action="switch-mode" data-mode="handoff">
-            🚀 Smart Handoff
-          </button>
-        </div>
+        <button type="button" class="micro-btn ${isDanger ? "micro-btn-danger" : "micro-btn-cta"}" data-action="switch-mode" data-mode="handoff">
+          ${ICONS.handoff}
+          <span>Smart Handoff</span>
+        </button>
         <div class="micro-action-right">
-          <button type="button" class="micro-btn" data-action="copy-compact" title="${escapeHtml(state.compactCommand || "/compact")}">✂️ /compact</button>
+          <button type="button" class="micro-btn" data-action="copy-compact" title="${escapeHtml(state.compactCommand || "/compact")}">
+            ${ICONS.compact}
+            <span>/compact</span>
+          </button>
           ${
             culprits.length > 0
-              ? `<button type="button" class="micro-btn" data-action="toggle-culprits">⚡ ${state.culpritsExpanded ? "▴" : "▾"}</button>`
+              ? `<button type="button" class="micro-btn" data-action="toggle-culprits" title="${escapeHtml(t("culpritsTitle"))}">
+                  ${ICONS.spike}
+                  ${state.culpritsExpanded ? ICONS.chevronUp : ICONS.chevronDown}
+                </button>`
               : ""
           }
         </div>
@@ -294,13 +310,16 @@ function renderMicroHandoff(t) {
   const isZh = state.locale === "zh-TW";
   return `
     <div class="inline-handoff-card">
-      <div class="micro-top">
-        <div style="display:flex;align-items:center;gap:6px;min-width:0;">
-          <span style="display:inline-flex;align-items:center;gap:5px;font-weight:800;font-size:13px;">${LOGO_SVG} Smart Handoff</span>
-          <span class="saving-pill" style="font-size:12px;">${escapeHtml(t("handoffSaving", { saved: fmtTok(h.estimatedSavedTokens) }))}</span>
+      <div class="micro-header" style="align-items:center;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;">
+          <span style="display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:16px;letter-spacing:-0.015em;">${LOGO_SVG} Smart Handoff</span>
+          <span class="saving-pill">${escapeHtml(t("handoffSaving", { saved: fmtTok(h.estimatedSavedTokens) }))}</span>
         </div>
-        <div class="micro-score-wrap">
-          <button type="button" class="micro-btn" data-action="switch-mode" data-mode="health">${isZh ? "← 狀態卡" : "← Status"}</button>
+        <div class="micro-util-btns">
+          <button type="button" class="micro-btn" data-action="switch-mode" data-mode="health">
+            ${ICONS.arrowLeft}
+            <span>${isZh ? "返回" : "Back"}</span>
+          </button>
           <button type="button" class="micro-icon-btn" data-action="toggle-lang">${escapeHtml(t("langToggle"))}</button>
         </div>
       </div>
@@ -316,8 +335,14 @@ function renderMicroHandoff(t) {
       <textarea class="textarea inline-textarea" id="handoff-prompt-box">${escapeHtml(state.handoffPromptEdited || h.prompt)}</textarea>
 
       <div class="action-bar">
-        <button type="button" class="btn btn-primary btn-sm btn-grow" data-action="launch-handoff">${escapeHtml(t("btnLaunchNew"))}</button>
-        <button type="button" class="btn btn-sm" data-action="copy-handoff">${escapeHtml(t("btnCopyHandoff"))}</button>
+        <button type="button" class="btn btn-primary btn-grow" data-action="launch-handoff">
+          ${ICONS.handoff}
+          <span>${escapeHtml(t("btnLaunchNew"))}</span>
+        </button>
+        <button type="button" class="btn" data-action="copy-handoff">
+          ${ICONS.copy}
+          <span>${escapeHtml(t("btnCopyHandoff"))}</span>
+        </button>
       </div>
     </div>
   `;
@@ -410,7 +435,7 @@ async function init() {
     return;
   }
 
-  app = new App({ name: "Context Dock Inline", version: "1.2.1" });
+  app = new App({ name: "Context Dock Inline", version: "1.3.0" });
   app.ontoolresult = (result) => {
     if (result?.structuredContent) {
       applyPayload(result.structuredContent, false);

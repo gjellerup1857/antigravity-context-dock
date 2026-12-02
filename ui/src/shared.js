@@ -1,54 +1,68 @@
 /**
- * Shared UI helpers, bilingual i18n (zh-TW / en), SVG Health Gauge,
- * Horizontal & Vertical Color-Coded Turn Minimap, and Smart Handoff dispatcher.
+ * Shared UI helpers, zero-emoji bilingual i18n (zh-TW / en), Lucide-style 1.5px SVG icons,
+ * SVG Health Gauge, Horizontal & Vertical Turn Minimap, and Smart Handoff dispatcher.
  */
 
-export const LOGO_SVG = `<svg width="16" height="16" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+export const LOGO_SVG = `<svg width="16" height="16" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <defs>
     <linearGradient id="cdPulse" x1="8" y1="30" x2="56" y2="30" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#22c55e"/>
-      <stop offset="55%" stop-color="#f59e0b"/>
-      <stop offset="100%" stop-color="#ef4444"/>
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="55%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#f87171"/>
     </linearGradient>
   </defs>
   <path d="M10 30H20L25 18L32 42L38 24L43 30H54" stroke="url(#cdPulse)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-  <rect x="11" y="48" width="9" height="6" rx="3" fill="#22c55e"/>
-  <rect x="23" y="48" width="9" height="6" rx="3" fill="#eab308"/>
-  <rect x="35" y="48" width="9" height="6" rx="3" fill="#f97316"/>
-  <rect x="47" y="48" width="6" height="6" rx="3" fill="#ef4444"/>
+  <rect x="11" y="48" width="9" height="6" rx="3" fill="#34d399"/>
+  <rect x="23" y="48" width="9" height="6" rx="3" fill="#fbbf24"/>
+  <rect x="35" y="48" width="9" height="6" rx="3" fill="#fb923c"/>
+  <rect x="47" y="48" width="6" height="6" rx="3" fill="#f87171"/>
 </svg>`;
+
+const svgWrap = (inner, size = 15) =>
+  `<svg class="ui-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+
+export const ICONS = Object.freeze({
+  handoff: svgWrap('<path d="M7 17L17 7"/><path d="M8 7h9v9"/>', 15),
+  compact: svgWrap('<path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/>', 14),
+  spike: svgWrap('<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>', 14),
+  copy: svgWrap('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>', 14),
+  refresh: svgWrap('<path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/>', 14),
+  sliders: svgWrap('<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/><line x1="18" y1="16" x2="22" y2="16"/>', 14),
+  compass: svgWrap('<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>', 14),
+  arrowLeft: svgWrap('<line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>', 14),
+  chevronDown: svgWrap('<polyline points="6 9 12 15 18 9"/>', 14),
+  chevronUp: svgWrap('<polyline points="18 15 12 9 6 15"/>', 14),
+});
 
 export const I18N = {
   "zh-TW": {
     appName: "Context Dock",
     langToggle: "EN",
     refresh: "重新整理",
-    replayTourShort: "教學",
+    replayTourShort: "導覽",
     tabHealth: "對話健康",
     tabSessions: "所有對話",
-    tabSettings: "⚙ 設定",
-    inlineTabHealth: "健康診斷",
-    inlineTabHandoff: "🚀 Smart Handoff",
+    tabSettings: "設定",
     bandHealthy: "健康清晰",
     bandDrifting: "開始膨脹",
     bandFatigued: "注意力疲勞",
     bandRot: "建議開新對話",
-    adviceHealthy: "上下文精簡且聚焦，AI 注意力與指令遵循度正處最佳狀態。",
-    adviceDrifting: "上下文持續累積中，點選下方黃色輪次可檢查是哪一步佔用大量 Token。",
-    adviceFatigued: "已出現多輪膨脹或壓縮失真，建議盡快使用 /compact 或準備 Smart Handoff。",
-    adviceRot: "上下文水位過高或經歷多次壓縮，強烈建議一鍵 Smart Handoff 開啟滿血新對話！",
+    adviceHealthy: "上下文精簡聚焦，模型指令遵循度處於最佳狀態。",
+    adviceDrifting: "上下文持續累積中，可點選輪次條檢查占用來源。",
+    adviceFatigued: "已出現顯著膨脹或壓縮失真，建議執行 /compact 或準備交接。",
+    adviceRot: "上下文水位過高或經歷多次壓縮，建議透過 Smart Handoff 開啟新對話。",
     kpiTokens: "當前上下文",
     kpiTurns: "對話輪次",
     kpiCompactions: "自動壓縮",
     kpiCache: "快取命中",
-    waterlineLabel: "上下文視窗佔比",
+    waterlineLabel: "視窗使用率",
     peakLabel: "峰值",
     penToken: "水位",
     penCompaction: "壓縮",
     penDilution: "輪次",
     penError: "報錯",
-    minimapTitle: "彩色輪次健康熱力條 (Turn Minimap)",
-    minimapHint: "點選任一輪檢視詳情 · 藍線代表自動壓縮斷層",
+    minimapTitle: "輪次健康熱力條",
+    minimapHint: "點選任一色塊檢視詳情 · 藍線代表自動壓縮斷層",
     orientHoriz: "橫向",
     orientVert: "直向",
     legendHealthy: "健康",
@@ -57,95 +71,95 @@ export const I18N = {
     legendRot: "過載",
     legendCompaction: "壓縮斷層",
     turnLabel: "第 {n} 輪",
-    turnDelta: "本輪增幅",
+    turnDelta: "增幅",
     turnTotal: "結束水位",
-    turnTools: "工具呼叫",
+    turnTools: "工具",
     turnErrors: "錯誤",
     turnCompacted: "含自動壓縮",
-    noTurnsYet: "目前尚無對話輪次紀錄，開始提問後會即時出現彩色輪次條。",
+    noTurnsYet: "尚無對話輪次紀錄，送出提問後將即時顯示健康熱力條。",
     culpritsTitle: "Top 上下文膨脹元凶",
-    culpritsEmpty: "目前尚未偵測到單步暴增超過 4k Token 的膨脹步驟。",
-    btnHandoff: "🚀 一鍵 Smart Handoff 開新對話",
-    btnHandoffShort: "🚀 Smart Handoff",
-    btnCopyCompact: "✂️ 複製 /compact",
-    btnBackHealth: "← 返回健康儀表",
-    handoffTitle: "Smart Handoff — 無痛交接至滿血新對話",
+    culpritsEmpty: "目前尚未偵測到單步增幅超過 4k Token 的步驟。",
+    btnHandoff: "Smart Handoff 開新對話",
+    btnHandoffShort: "Smart Handoff",
+    btnCopyCompact: "複製 /compact",
+    btnBackHealth: "返回儀表",
+    handoffTitle: "Smart Handoff 交接摘要",
     handoffSaving: "預計省下 ~{saved} tok",
-    handoffPromptSize: "交接包約 ~{size} tok",
+    handoffPromptSize: "摘要約 ~{size} tok",
     optGoal: "核心目標",
     optRecent: "近期指示",
     optFiles: "修改檔案",
     optGit: "Git 變更快照",
-    optRef: "原對話備查路徑",
-    customNotePlaceholder: "可補充任何要交辦給新對話的特別注意事項（選填）...",
-    btnLaunchNew: "🚀 一鍵開啟 🟢 滿血新對話",
-    btnCopyHandoff: "📋 複製交接 Prompt",
-    chatOnlyBanner: "目前已設為「僅對話內顯示」，你仍可隨時在此調整設定或一鍵恢復雙開。",
+    optRef: "原對話路徑",
+    customNotePlaceholder: "補充交辦給新對話的注意事項（選填）...",
+    btnLaunchNew: "開啟全新對話",
+    btnCopyHandoff: "複製交接文字",
+    chatOnlyBanner: "目前已設為「僅對話內顯示」，仍可於此調整設定或恢復雙開。",
     btnRestoreBoth: "恢復雙開預設",
     sessionsTitle: "本機對話健康總覽",
-    sessionsSub: "點選任一場對話立即切換檢視健康熱力條與 Smart Handoff",
+    sessionsSub: "點選任一場對話切換檢視熱力條與 Smart Handoff",
     sessionsEmpty: "尚未在本機找到 Antigravity 對話紀錄。",
     activeBadge: "目前對話",
-    settingsDisplayTitle: "1. 顯示位置設定（預設：雙開）",
-    settingsDisplaySub: "可隨時在右側欄「⚙ 設定」或左側欄「Plugins → Context Dock」切換",
+    settingsDisplayTitle: "顯示位置",
+    settingsDisplaySub: "預設同時啟用對話提醒與右側邊欄，亦可由左側欄 Plugins → Context Dock 調整",
     modeBothTitle: "雙開（預設）",
-    modeBothDesc: "對話流 0-Token 健康條 ＋ 右側邊欄完整儀表板同時啟用",
+    modeBothDesc: "對話流 0-Token 提醒條與右側邊欄儀表板同時啟用",
     modeChatTitle: "僅對話內顯示",
-    modeChatDesc: "只在對話流中顯示 0-Token 健康條，搭配 /context 與 /handoff",
+    modeChatDesc: "只在對話流顯示提醒條，搭配 /context 與 /handoff 卡片",
     modeSidebarTitle: "僅右側邊欄",
-    modeSidebarDesc: "關閉對話流自動提示，完全安靜，只在側邊欄檢視儀表板",
-    settingsTriggerTitle: "2. 對話流 0-Token 健康條提醒時機",
-    settingsTriggerSub: "採官方 metadata.user_markdown 注入，0 模型 Token 消耗、絕不每步洗版",
-    trigThresholdTitle: "跨燈號門檻 / 壓縮時（預設）",
-    trigThresholdDesc: "進入膨脹 / 疲勞 / 過載或系統剛執行自動壓縮時顯示 1 次",
+    modeSidebarDesc: "關閉對話流自動提醒，僅於側邊欄檢視完整儀表板",
+    settingsTriggerTitle: "對話流 0-Token 提醒時機",
+    settingsTriggerSub: "採官方 metadata.user_markdown 注入，零模型 Token 消耗且內建防洗版",
+    trigThresholdTitle: "跨階段門檻或壓縮時（預設）",
+    trigThresholdDesc: "進入膨脹、疲勞、過載或剛發生自動壓縮時顯示一次",
     trigEveryTitle: "每輪對話完成時",
-    trigEveryDesc: "每個新使用者輪次結束時更新 1 條精簡彩色健康條",
+    trigEveryDesc: "每個新使用者輪次結束後附帶一條精簡狀態條",
     trigCriticalTitle: "僅過載或壓縮時",
-    trigCriticalDesc: "高度安靜，只在嚴重過載或自動壓縮時緊急提醒",
+    trigCriticalDesc: "高度安靜，僅在嚴重過載或自動壓縮時提示",
     trigOffTitle: "關閉自動提醒",
-    trigOffDesc: "不自動注入，僅在你手動輸入 /context 時顯示互動卡片",
-    settingsAppearanceTitle: "3. 進度條樣式與自訂顏色（即時同步）",
-    settingsAppearanceSub: "預設圓角矩形 · 顏色與形狀會即時套用至儀表板、輪次條、內聯卡片與對話提醒",
-    previewLabel: "即時預覽（進度條 ＋ 輪次熱力條）",
-    shapeLabel: "進度條與色塊形狀",
+    trigOffDesc: "不自動注入，僅於輸入 /context 時手動檢視",
+    settingsAppearanceTitle: "進度條樣式與配色",
+    settingsAppearanceSub: "預設圓角矩形配柔和色系，修改將即時同步至所有介面與提醒條",
+    previewLabel: "即時預覽",
+    shapeLabel: "形狀樣式",
     shapeRounded: "圓角矩形",
     shapePill: "圓弧膠囊",
     shapeSquare: "俐落方塊",
     shapeDot: "圓點",
-    presetsLabel: "一鍵套用色盤",
-    colorsLabel: "指定各狀態顏色（支援點選調色盤或輸入 #Hex 色碼）",
+    presetsLabel: "精選色盤",
+    colorsLabel: "自訂色碼（調色盤或 #RRGGBB）",
     colHealthy: "健康",
     colDrifting: "膨脹",
     colFatigued: "疲勞",
     colRot: "過載",
     colCompaction: "壓縮線",
-    settingsThresholdsTitle: "4. 自訂燈號門檻（Token 數）",
-    lblWarn: "膨脹門檻 (Drifting)",
-    lblOrange: "疲勞門檻 (Fatigued)",
-    lblRed: "過載門檻 (Context Rot)",
-    btnSaveThresholds: "儲存門檻設定",
-    btnResetDefaults: "重設全部預設值",
-    settingsTourTitle: "5. 互動新手教學（局部變暗聚光燈）",
-    settingsTourDesc: "隨時重新播放 3 步聚光燈導覽，快速複習儀表板、Smart Handoff 與設定位置。",
-    btnReplayTour: "✨ 重新播放 3 步新手教學",
-    tourStepTag: "新手導覽 · 第 {cur} / {total} 步",
-    tour1Title: "一眼掌握 AI 注意力與每輪健康色塊",
-    tour1Body: "這裡會即時讀取真實對話紀錄，算出 0–100 健康分與綠→黃→橘→紅彩色輪次條。藍色斷層代表系統自動壓縮；點選任何一格都能查出是哪支工具讓上下文暴增！",
-    tour2Title: "紅燈別硬撐，1 鍵 Smart Handoff 開新對話",
-    tour2Body: "當對話進入橘／紅燈或多次壓縮時，點此按鈕會自動提煉目標、修改檔與 Git 變更，1 鍵在同專案開啟全新 🟢 滿血對話，立省數十萬 Token！",
-    tour3Title: "自由切換「雙開 / 僅對話 / 僅側邊欄」",
-    tour3Body: "初始已為你開啟「對話流 0-Token 健康條 ＋ 右側邊欄」。隨時點擊右上角「⚙ 設定」，或前往左側欄「Plugins → Context Dock」，就能調整顯示位置、提醒時機與 Token 門檻！",
+    settingsThresholdsTitle: "階段門檻（Token 數）",
+    lblWarn: "膨脹門檻",
+    lblOrange: "疲勞門檻",
+    lblRed: "過載門檻",
+    btnSaveThresholds: "儲存門檻",
+    btnResetDefaults: "重設預設值",
+    settingsTourTitle: "互動導覽",
+    settingsTourDesc: "隨時重播三步聚光燈導覽，快速複習儀表板、Smart Handoff 與設定位置。",
+    btnReplayTour: "重新播放導覽",
+    tourStepTag: "快速導覽 · {cur} / {total}",
+    tour1Title: "掌握健康評分與輪次熱力條",
+    tour1Body: "即時解析本機對話日誌並計算 0–100 健康分數。藍色豎線標記自動壓縮斷層，點選任一色塊即可追蹤膨脹來源。",
+    tour2Title: "過載時一鍵 Smart Handoff 開新對話",
+    tour2Body: "進入疲勞或過載階段時，自動提煉目標、修改檔案與 Git 快照，一鍵在同專案啟動全新對話，大幅節省 Token。",
+    tour3Title: "自由切換顯示位置與配色樣式",
+    tour3Body: "預設已同時開啟對話提醒與右側邊欄。隨時透過右上角「設定」或左側欄 Plugins → Context Dock 調整顯示與配色。",
     tourPrev: "上一步",
     tourNext: "下一步",
     tourFinish: "開始使用",
-    tourSkip: "略過教學",
-    toastSaved: "設定已儲存並立即同步至 Hook！",
-    toastCopied: "已複製到剪貼簿！",
-    toastLaunchedNew: "🚀 已送出 Smart Handoff 並開啟全新 🟢 滿血對話！",
-    toastFallbackCopy: "此視圖不支援直開新對話，已為你複製交接 Prompt — 請點左上角「+ New Conversation」貼上即可！",
-    toastRefreshed: "已更新最新對話健康資料",
-    toastTourDone: "歡迎使用 Context Dock！隨時可在「⚙ 設定」重播教學。",
-    errorPrefix: "發生錯誤：",
+    tourSkip: "略過",
+    toastSaved: "設定已儲存並同步至 Hook",
+    toastCopied: "已複製到剪貼簿",
+    toastLaunchedNew: "已送出 Smart Handoff 並啟動新對話",
+    toastFallbackCopy: "此視圖不支援直開新對話，已複製交接文字，請貼至新對話使用",
+    toastRefreshed: "已更新最新健康資料",
+    toastTourDone: "導覽完成，隨時可在設定頁重新播放",
+    errorPrefix: "錯誤：",
   },
   en: {
     appName: "Context Dock",
@@ -153,30 +167,28 @@ export const I18N = {
     refresh: "Refresh",
     replayTourShort: "Guide",
     tabHealth: "Health",
-    tabSessions: "All Chats",
-    tabSettings: "⚙ Settings",
-    inlineTabHealth: "Health",
-    inlineTabHandoff: "🚀 Smart Handoff",
+    tabSessions: "Sessions",
+    tabSettings: "Settings",
     bandHealthy: "Healthy",
     bandDrifting: "Drifting",
     bandFatigued: "Fatigued",
     bandRot: "Context Rot",
-    adviceHealthy: "Context is crisp and focused. AI attention and instruction adherence are optimal.",
-    adviceDrifting: "Context is growing. Click any yellow turn block below to inspect what consumed tokens.",
-    adviceFatigued: "Noticeable bloat or compaction loss. Consider /compact or preparing a Smart Handoff soon.",
-    adviceRot: "High drift risk from heavy context or repeated compactions. Launch a fresh chat via Smart Handoff!",
-    kpiTokens: "Context Tokens",
-    kpiTurns: "User Turns",
-    kpiCompactions: "Compactions",
+    adviceHealthy: "Context is crisp and focused. Model adherence is optimal.",
+    adviceDrifting: "Context is expanding. Select any segment to inspect token usage.",
+    adviceFatigued: "Noticeable bloat or compaction loss. Consider /compact or Smart Handoff.",
+    adviceRot: "High drift risk from heavy context or repeated compactions. Start a clean chat via Smart Handoff.",
+    kpiTokens: "Context",
+    kpiTurns: "Turns",
+    kpiCompactions: "Compacts",
     kpiCache: "Cache Hit",
-    waterlineLabel: "Context Window Usage",
+    waterlineLabel: "Window Usage",
     peakLabel: "Peak",
     penToken: "Waterline",
     penCompaction: "Compactions",
     penDilution: "Turns",
     penError: "Errors",
-    minimapTitle: "Color-Coded Turn Minimap",
-    minimapHint: "Click any turn to inspect · Blue dividers mark auto-compactions",
+    minimapTitle: "Turn Minimap",
+    minimapHint: "Select any block to inspect · Blue dividers mark auto-compactions",
     orientHoriz: "Horizontal",
     orientVert: "Vertical",
     legendHealthy: "Healthy",
@@ -185,94 +197,94 @@ export const I18N = {
     legendRot: "Overloaded",
     legendCompaction: "Compaction",
     turnLabel: "Turn #{n}",
-    turnDelta: "Turn Delta",
-    turnTotal: "End Tokens",
-    turnTools: "Tool Calls",
+    turnDelta: "Delta",
+    turnTotal: "End",
+    turnTools: "Tools",
     turnErrors: "Errors",
     turnCompacted: "Compacted",
-    noTurnsYet: "No turns recorded yet. Color-coded turn blocks appear as soon as you send prompts.",
+    noTurnsYet: "No turns recorded yet. Segments appear as soon as you send prompts.",
     culpritsTitle: "Top Context Bloat Culprits",
-    culpritsEmpty: "No single-step spikes above 4k tokens detected so far.",
-    btnHandoff: "🚀 One-Click Smart Handoff (New Chat)",
-    btnHandoffShort: "🚀 Smart Handoff",
-    btnCopyCompact: "✂️ Copy /compact",
-    btnBackHealth: "← Back to Health",
-    handoffTitle: "Smart Handoff — Continue in a Fresh Chat",
+    culpritsEmpty: "No single-step spikes above 4k tokens detected.",
+    btnHandoff: "Smart Handoff (New Chat)",
+    btnHandoffShort: "Smart Handoff",
+    btnCopyCompact: "Copy /compact",
+    btnBackHealth: "Back",
+    handoffTitle: "Smart Handoff Summary",
     handoffSaving: "Saves ~{saved} tok",
     handoffPromptSize: "Draft ~{size} tok",
     optGoal: "Primary Goal",
     optRecent: "Recent Directives",
     optFiles: "Modified Files",
     optGit: "Git Snapshot",
-    optRef: "Prior Transcript Ref",
-    customNotePlaceholder: "Optional extra instructions for the fresh conversation...",
-    btnLaunchNew: "🚀 Launch Fresh 🟢 Conversation",
-    btnCopyHandoff: "📋 Copy Handoff Prompt",
-    chatOnlyBanner: "Display mode is set to Chat Only. You can adjust settings or restore Dual Mode anytime.",
+    optRef: "Transcript Ref",
+    customNotePlaceholder: "Optional instructions for the fresh conversation...",
+    btnLaunchNew: "Launch Fresh Chat",
+    btnCopyHandoff: "Copy Prompt",
+    chatOnlyBanner: "Display mode is set to Chat Only. Adjust settings or restore Dual Mode anytime.",
     btnRestoreBoth: "Restore Dual Mode",
-    sessionsTitle: "Local Conversations Health Overview",
-    sessionsSub: "Select any conversation to inspect its Turn Minimap or prepare a Smart Handoff",
-    sessionsEmpty: "No local Antigravity conversation transcripts found yet.",
+    sessionsTitle: "Local Conversations",
+    sessionsSub: "Select any conversation to inspect its health timeline or prepare a handoff",
+    sessionsEmpty: "No local Antigravity conversation transcripts found.",
     activeBadge: "Active",
-    settingsDisplayTitle: "1. Display Surfaces (Default: Both)",
-    settingsDisplaySub: "Change anytime here or via left sidebar Plugins → Context Dock",
+    settingsDisplayTitle: "Display Surfaces",
+    settingsDisplaySub: "Dual mode enabled by default · Also accessible via Plugins → Context Dock",
     modeBothTitle: "Both (Default)",
-    modeBothDesc: "0-token chat health bar + full right sidebar dashboard active together",
+    modeBothDesc: "0-token chat status strip and right sidebar dashboard active together",
     modeChatTitle: "Chat Only",
-    modeChatDesc: "Show 0-token health bars in chat stream with /context and /handoff cards",
+    modeChatDesc: "Show status bars in chat stream alongside /context and /handoff cards",
     modeSidebarTitle: "Sidebar Only",
-    modeSidebarDesc: "Keep chat stream completely quiet; monitor health in the side panel only",
-    settingsTriggerTitle: "2. 0-Token Chat Health Alert Timing",
-    settingsTriggerSub: "Rendered via official metadata.user_markdown (0 LLM tokens, anti-spam guarded)",
-    trigThresholdTitle: "On Band Crossing / Compaction (Default)",
-    trigThresholdDesc: "Notify once when entering Drifting / Fatigued / Rot or after compaction",
+    modeSidebarDesc: "Keep chat stream quiet and monitor health in the side panel only",
+    settingsTriggerTitle: "0-Token Chat Alert Timing",
+    settingsTriggerSub: "Rendered via official metadata.user_markdown (zero LLM tokens, anti-spam guarded)",
+    trigThresholdTitle: "Band Crossing / Compaction (Default)",
+    trigThresholdDesc: "Notify once when entering Drifting, Fatigued, Rot, or after compaction",
     trigEveryTitle: "Every Completed Turn",
-    trigEveryDesc: "Append one compact color bar at the end of each new user turn",
+    trigEveryDesc: "Append one compact status line after each new user turn",
     trigCriticalTitle: "Critical & Compaction Only",
-    trigCriticalDesc: "Ultra-quiet: alert only on Context Rot or compaction events",
+    trigCriticalDesc: "Quiet mode: notify only on Context Rot or compaction events",
     trigOffTitle: "Off (Manual Only)",
-    trigOffDesc: "Never auto-inject; view health on demand with /context",
-    settingsAppearanceTitle: "3. Progress Bar Style & Custom Colors",
-    settingsAppearanceSub: "Rounded rectangles by default · Syncs live to dashboard, Turn Minimap, inline cards & chat alerts",
-    previewLabel: "Live Preview (Progress Bar + Turn Minimap)",
-    shapeLabel: "Bar & Block Shape",
+    trigOffDesc: "Never auto-inject; inspect on demand via /context",
+    settingsAppearanceTitle: "Bar Shape & Color Palette",
+    settingsAppearanceSub: "Rounded rectangles with Soft Pastel by default · Syncs live everywhere",
+    previewLabel: "Live Preview",
+    shapeLabel: "Segment Shape",
     shapeRounded: "Rounded Rect",
     shapePill: "Capsule Pill",
     shapeSquare: "Sharp Square",
     shapeDot: "Circle Dot",
-    presetsLabel: "Quick Palettes",
-    colorsLabel: "Custom Colors (Pick or type any #RRGGBB hex)",
+    presetsLabel: "Curated Palettes",
+    colorsLabel: "Custom Colors (Picker or #RRGGBB)",
     colHealthy: "Healthy",
     colDrifting: "Drifting",
     colFatigued: "Fatigued",
     colRot: "Context Rot",
     colCompaction: "Compaction",
-    settingsThresholdsTitle: "4. Custom Token Thresholds",
-    lblWarn: "Drifting Threshold",
-    lblOrange: "Fatigued Threshold",
-    lblRed: "Context Rot Threshold",
+    settingsThresholdsTitle: "Token Thresholds",
+    lblWarn: "Drifting",
+    lblOrange: "Fatigued",
+    lblRed: "Context Rot",
     btnSaveThresholds: "Save Thresholds",
-    btnResetDefaults: "Reset All Defaults",
-    settingsTourTitle: "5. Spotlight Onboarding Guide",
-    settingsTourDesc: "Replay the 3-step dimmed spotlight tour anytime to review key features and settings.",
-    btnReplayTour: "✨ Replay 3-Step Spotlight Guide",
-    tourStepTag: "Quick Tour · Step {cur} of {total}",
-    tour1Title: "Live Health Score & Color-Coded Turn Minimap",
-    tour1Body: "Reads your real transcript to score attention health (0–100) and color every turn green → yellow → orange → red. Blue dividers mark auto-compactions; click any block to find token spikes!",
-    tour2Title: "One-Click Smart Handoff When Context Gets Heavy",
-    tour2Body: "When your chat hits orange/red or compacts repeatedly, click here to distill goals, touched files, and git changes into a fresh 🟢 conversation — saving hundreds of thousands of tokens.",
-    tour3Title: "Customize Chat / Sidebar Display & Alert Timing",
-    tour3Body: "Both the 0-token chat health bar and sidebar dashboard are enabled by default. Open ⚙ Settings here or visit Plugins → Context Dock in the left sidebar to switch modes anytime!",
+    btnResetDefaults: "Reset Defaults",
+    settingsTourTitle: "Interactive Guide",
+    settingsTourDesc: "Replay the 3-step spotlight walkthrough anytime to review core features.",
+    btnReplayTour: "Replay Guide",
+    tourStepTag: "Quick Guide · {cur} / {total}",
+    tour1Title: "Live Health Score & Turn Minimap",
+    tour1Body: "Scores real transcript health from 0 to 100 and colors each turn. Blue dividers mark auto-compactions; click any block to inspect token spikes.",
+    tour2Title: "One-Click Smart Handoff",
+    tour2Body: "When context gets heavy or compacts repeatedly, distill goals, modified files, and git status into a fresh conversation in one click.",
+    tour3Title: "Customize Display Surfaces & Palette",
+    tour3Body: "Both chat alerts and the side panel are active by default. Open Settings here or visit Plugins → Context Dock anytime to customize modes and colors.",
     tourPrev: "Back",
     tourNext: "Next",
     tourFinish: "Get Started",
     tourSkip: "Skip",
-    toastSaved: "Settings saved & synced to Hooks immediately!",
-    toastCopied: "Copied to clipboard!",
-    toastLaunchedNew: "🚀 Smart Handoff sent — fresh 🟢 conversation started!",
-    toastFallbackCopy: "New-chat dispatch unavailable in this view. Handoff prompt copied — click + New Conversation and paste!",
+    toastSaved: "Settings saved and synced to Hooks",
+    toastCopied: "Copied to clipboard",
+    toastLaunchedNew: "Smart Handoff sent — fresh conversation started",
+    toastFallbackCopy: "Direct new-chat dispatch unavailable here. Prompt copied to clipboard.",
     toastRefreshed: "Conversation health refreshed",
-    toastTourDone: "You're all set! Replay the guide anytime from ⚙ Settings.",
+    toastTourDone: "Guide completed. Replay anytime from Settings.",
     errorPrefix: "Error: ",
   },
 };
@@ -354,21 +366,21 @@ export function bandAdvice(band, t) {
 
 export function renderGaugeSvg(score, band) {
   const s = Math.max(0, Math.min(100, Number(score) || 0));
-  const r = 44;
+  const r = 48;
   const circ = 2 * Math.PI * r;
   const offset = circ * (1 - s / 100);
   const stroke = bandColorVar(band);
   return `
     <div class="gauge-wrap">
-      <svg width="108" height="108" viewBox="0 0 108 108">
-        <circle cx="54" cy="54" r="${r}" fill="none" stroke="var(--cd-border)" stroke-width="9" />
+      <svg width="118" height="118" viewBox="0 0 118 118" aria-hidden="true">
+        <circle cx="59" cy="59" r="${r}" fill="none" stroke="var(--cd-border)" stroke-width="9" />
         <circle
-          cx="54" cy="54" r="${r}" fill="none"
+          cx="59" cy="59" r="${r}" fill="none"
           stroke="${stroke}" stroke-width="9"
           stroke-linecap="round"
           stroke-dasharray="${circ.toFixed(1)}"
           stroke-dashoffset="${offset.toFixed(1)}"
-          transform="rotate(-90 54 54)"
+          transform="rotate(-90 59 59)"
         />
       </svg>
       <div class="gauge-center">
@@ -391,7 +403,7 @@ export function renderHealthHero(analysis, t) {
     <div class="hero-grid">
       ${renderGaugeSvg(a.score ?? 100, band)}
       <div class="hero-meta">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div class="hero-meta-top">
           <span class="band-badge band-${escapeHtml(band)}">
             <span class="status-dot dot-${escapeHtml(band)}"></span>
             ${escapeHtml(bandLabel(band, t))}
@@ -448,9 +460,9 @@ export function renderTurnMinimap({ analysis, selectedTurnIndex, orientation, t 
         <div class="card-title">${escapeHtml(t("minimapTitle"))}</div>
         <div class="card-subtitle">${escapeHtml(t("minimapHint"))}</div>
       </div>
-      <div style="display:flex;gap:4px;">
-        <button class="btn btn-sm ${orient === "horizontal" ? "btn-primary" : ""}" data-action="set-orient" data-orient="horizontal">${escapeHtml(t("orientHoriz"))}</button>
-        <button class="btn btn-sm ${orient === "vertical" ? "btn-primary" : ""}" data-action="set-orient" data-orient="vertical">${escapeHtml(t("orientVert"))}</button>
+      <div class="segmented-ctrl">
+        <button type="button" class="seg-btn ${orient === "horizontal" ? "active" : ""}" data-action="set-orient" data-orient="horizontal">${escapeHtml(t("orientHoriz"))}</button>
+        <button type="button" class="seg-btn ${orient === "vertical" ? "active" : ""}" data-action="set-orient" data-orient="vertical">${escapeHtml(t("orientVert"))}</button>
       </div>
     </div>
     <div class="minimap-legend">
@@ -486,7 +498,7 @@ export function renderTurnMinimap({ analysis, selectedTurnIndex, orientation, t 
           <span>${escapeHtml(t("turnTools"))}: ${activeTurn.toolCallsCount || 0}</span>
           ${activeTurn.errorCount ? `<span>${escapeHtml(t("turnErrors"))}: ${activeTurn.errorCount}</span>` : ""}
           ${activeTurn.topTool ? `<span>Top: ${escapeHtml(activeTurn.topTool)}</span>` : ""}
-          ${activeTurn.hadCompactionBefore || activeTurn.hadCompactionDuring ? `<span style="color:var(--cd-compaction)">┃ ${escapeHtml(t("turnCompacted"))}</span>` : ""}
+          ${activeTurn.hadCompactionBefore || activeTurn.hadCompactionDuring ? `<span style="color:var(--cd-compaction)">${escapeHtml(t("turnCompacted"))}</span>` : ""}
         </div>
       </div>
     `
@@ -497,7 +509,7 @@ export function renderTurnMinimap({ analysis, selectedTurnIndex, orientation, t 
       .map((turn, idx) => {
         const before = turn.hadCompactionBefore ? `<div class="compaction-divider-h" title="${escapeHtml(t("legendCompaction"))}"></div>` : "";
         const during = turn.hadCompactionDuring ? `<div class="compaction-divider-h" title="${escapeHtml(t("legendCompaction"))}"></div>` : "";
-        return `${before}<button class="turn-pill-v ${idx === activeIdx ? "selected" : ""}" style="background:${bandColorVar(turn.band)}" data-action="select-turn" data-idx="${idx}" title="Turn #${turn.turnIndex} · ${fmtTok(turn.endTokens)} tok"></button>${during}`;
+        return `${before}<button type="button" class="turn-pill-v ${idx === activeIdx ? "selected" : ""}" style="background:${bandColorVar(turn.band)}" data-action="select-turn" data-idx="${idx}" title="Turn #${turn.turnIndex} · ${fmtTok(turn.endTokens)} tok"></button>${during}`;
       })
       .join("");
     return `${headerHtml}<div class="minimap-vert-layout"><div class="minimap-vert-rail">${railItems}</div>${inspectorHtml}</div>`;
@@ -507,7 +519,7 @@ export function renderTurnMinimap({ analysis, selectedTurnIndex, orientation, t 
     .map((turn, idx) => {
       const before = turn.hadCompactionBefore ? `<div class="compaction-divider-v" title="${escapeHtml(t("legendCompaction"))}"></div>` : "";
       const during = turn.hadCompactionDuring ? `<div class="compaction-divider-v" title="${escapeHtml(t("legendCompaction"))}"></div>` : "";
-      return `${before}<button class="turn-block ${idx === activeIdx ? "selected" : ""}" style="background:${bandColorVar(turn.band)}" data-action="select-turn" data-idx="${idx}" title="Turn #${turn.turnIndex} · ${fmtTok(turn.endTokens)} tok"></button>${during}`;
+      return `${before}<button type="button" class="turn-block ${idx === activeIdx ? "selected" : ""}" style="background:${bandColorVar(turn.band)}" data-action="select-turn" data-idx="${idx}" title="Turn #${turn.turnIndex} · ${fmtTok(turn.endTokens)} tok"></button>${during}`;
     })
     .join("");
 

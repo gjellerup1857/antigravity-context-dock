@@ -814,57 +814,23 @@ export function buildHandoffDraft({
   };
 }
 
-const CHAT_SYMBOL_PALETTE = [
-  { rgb: [22, 163, 74], square: "🟩", dot: "🟢" },
-  { rgb: [52, 211, 153], square: "🟩", dot: "🟢" },
-  { rgb: [6, 182, 212], square: "🟦", dot: "🔵" },
-  { rgb: [59, 130, 246], square: "🟦", dot: "🔵" },
-  { rgb: [139, 92, 246], square: "🟪", dot: "🟣" },
-  { rgb: [236, 72, 153], square: "🟪", dot: "🟣" },
-  { rgb: [234, 179, 8], square: "🟨", dot: "🟡" },
-  { rgb: [251, 191, 36], square: "🟨", dot: "🟡" },
-  { rgb: [249, 115, 22], square: "🟧", dot: "🟠" },
-  { rgb: [251, 146, 60], square: "🟧", dot: "🟠" },
-  { rgb: [239, 68, 68], square: "🟥", dot: "🔴" },
-  { rgb: [248, 113, 113], square: "🟥", dot: "🔴" },
-  { rgb: [120, 72, 48], square: "🟫", dot: "🟤" },
-  { rgb: [30, 41, 59], square: "⬛", dot: "⚫" },
-  { rgb: [241, 245, 249], square: "⬜", dot: "⚪" },
-];
-
 export function hexToChatSymbol(hex, barStyle = "rounded") {
-  const clean = normalizeHexColor(hex, DEFAULT_COLORS.healthy);
-  const r = parseInt(clean.slice(1, 3), 16);
-  const g = parseInt(clean.slice(3, 5), 16);
-  const b = parseInt(clean.slice(5, 7), 16);
-  let best = CHAT_SYMBOL_PALETTE[0];
-  let bestDist = Infinity;
-  for (const entry of CHAT_SYMBOL_PALETTE) {
-    const dr = r - entry.rgb[0];
-    const dg = g - entry.rgb[1];
-    const db = b - entry.rgb[2];
-    const dist = dr * dr * 2 + dg * dg * 4 + db * db * 3;
-    if (dist < bestDist) {
-      bestDist = dist;
-      best = entry;
-    }
-  }
-  return barStyle === "dot" ? best.dot : best.square;
+  // Pure geometric characters (zero emoji) matching barStyle
+  normalizeHexColor(hex, DEFAULT_COLORS.healthy);
+  if (barStyle === "dot") return "●";
+  if (barStyle === "square") return "■";
+  return "▰";
 }
 
 /**
- * Render a compact color-coded Turn Minimap strip for 0-token chat `user_markdown`.
- * Adapts both shape (rounded squares vs dots) and closest hue to the user's custom colors.
+ * Render a clean, zero-emoji geometric Turn Minimap strip for 0-token chat `user_markdown`.
  */
 export function buildCompactChatMinimap(turns = [], maxBlocks = 14, settingsInput = {}) {
   const s = normalizeSettings(settingsInput);
-  const colorMap = {
-    healthy: hexToChatSymbol(s.colors.healthy, s.barStyle),
-    drifting: hexToChatSymbol(s.colors.drifting, s.barStyle),
-    fatigued: hexToChatSymbol(s.colors.fatigued, s.barStyle),
-    rot: hexToChatSymbol(s.colors.rot, s.barStyle),
-  };
-  if (!Array.isArray(turns) || turns.length === 0) return colorMap.healthy;
+  const fillChar = hexToChatSymbol(s.colors.healthy, s.barStyle);
+  const emptyChar = s.barStyle === "dot" ? "○" : s.barStyle === "square" ? "□" : "▱";
+  if (!Array.isArray(turns) || turns.length === 0) return `[${emptyChar.repeat(6)}]`;
+
   let slice = turns;
   let prefix = "";
   if (turns.length > maxBlocks) {
@@ -873,11 +839,11 @@ export function buildCompactChatMinimap(turns = [], maxBlocks = 14, settingsInpu
   }
   const tokens = [];
   for (const t of slice) {
-    if (t.hadCompactionBefore) tokens.push("┃");
-    tokens.push(colorMap[t.band] || colorMap.healthy);
-    if (t.hadCompactionDuring) tokens.push("┃");
+    if (t.hadCompactionBefore) tokens.push("|");
+    tokens.push(t.band === "healthy" ? emptyChar : fillChar);
+    if (t.hadCompactionDuring) tokens.push("|");
   }
-  return prefix + tokens.join("");
+  return `[${prefix}${tokens.join("")}]`;
 }
 
 export class ContextDockManager {
@@ -1226,37 +1192,33 @@ export class ContextDockManager {
 
     const bandMeta = {
       healthy: {
-        icon: hexToChatSymbol(settings.colors.healthy, settings.barStyle),
         label: "Healthy",
         advice: "Context is crisp and focused.",
       },
       drifting: {
-        icon: hexToChatSymbol(settings.colors.drifting, settings.barStyle),
         label: "Drifting",
         advice: "Context is growing — run `/context` to inspect top token consumers.",
       },
       fatigued: {
-        icon: hexToChatSymbol(settings.colors.fatigued, settings.barStyle),
         label: "Fatigued",
         advice: "Attention dilution rising — consider `/compact` or `/handoff` soon.",
       },
       rot: {
-        icon: hexToChatSymbol(settings.colors.rot, settings.barStyle),
         label: "Context Rot",
-        advice: "High drift risk — run `/handoff` to launch a clean conversation in 1 click.",
+        advice: "High drift risk — run `/handoff` to launch a clean conversation in one click.",
       },
     }[analysis.band];
 
     const minimap = buildCompactChatMinimap(analysis.turns, 12, settings);
     const mdLines = [
-      `> ${bandMeta.icon} **Context Dock · ${analysis.score}/100 (${bandMeta.label})** · \`${formatTokensCompact(
+      `> **Context Dock** · \`${analysis.score}/100\` **${bandMeta.label}** · \`${formatTokensCompact(
         analysis.totalCtxTokens
       )}\` tok · ${analysis.userTurns} turns · ${analysis.compactions} compactions`,
-      `> ${minimap} · ${bandMeta.advice}`,
+      `> \`${minimap}\` — ${bandMeta.advice}`,
     ];
     if (isWelcome) {
       mdLines.push(
-        `> 💡 *First-time tip:* Open **Context Dock** in the side panel for the 3-step spotlight guide, or visit **Plugins → Context Dock** to switch Chat / Sidebar display & alert triggers.`
+        `> *First-time tip:* Open **Context Dock** in the side panel for the 3-step guide, or visit **Plugins → Context Dock** to switch Chat / Sidebar display & alert triggers.`
       );
     }
 

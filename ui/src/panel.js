@@ -12,6 +12,7 @@
 import { App } from "@modelcontextprotocol/ext-apps";
 import {
   DEFAULT_UI_COLORS,
+  ICONS,
   LOGO_SVG,
   UI_COLOR_PRESETS,
   applyCustomAppearance,
@@ -224,9 +225,9 @@ function renderHealthTab(t) {
             <div class="card-title">${escapeHtml(t("handoffTitle"))}</div>
             <div class="card-subtitle">${escapeHtml(t("handoffPromptSize", { size: fmtTok(h.estimatedPromptTokens) }))}</div>
           </div>
-          <div style="display:flex;align-items:center;gap:6px;">
+          <div style="display:flex;align-items:center;gap:8px;">
             <span class="saving-pill">${escapeHtml(t("handoffSaving", { saved: fmtTok(h.estimatedSavedTokens) }))}</span>
-            <button class="btn btn-sm" data-action="close-handoff">${escapeHtml(t("btnBackHealth"))}</button>
+            <button type="button" class="btn btn-sm" data-action="close-handoff">${ICONS.arrowLeft}<span>${escapeHtml(t("btnBackHealth"))}</span></button>
           </div>
         </div>
         <div class="toggle-row">
@@ -236,11 +237,11 @@ function renderHealthTab(t) {
           <label class="check-label"><input type="checkbox" data-handoff-opt="includeGit" ${state.handoffOpts.includeGit ? "checked" : ""}/> ${escapeHtml(t("optGit"))}</label>
           <label class="check-label"><input type="checkbox" data-handoff-opt="includeTranscriptRef" ${state.handoffOpts.includeTranscriptRef ? "checked" : ""}/> ${escapeHtml(t("optRef"))}</label>
         </div>
-        <input class="input" id="handoff-custom-note" style="margin-bottom:8px;font-family:var(--cd-font);" placeholder="${escapeHtml(t("customNotePlaceholder"))}" value="${escapeHtml(state.handoffOpts.customNote)}" />
+        <input class="input" id="handoff-custom-note" style="margin-bottom:10px;font-family:var(--cd-font);" placeholder="${escapeHtml(t("customNotePlaceholder"))}" value="${escapeHtml(state.handoffOpts.customNote)}" />
         <textarea class="textarea" id="handoff-prompt-box">${escapeHtml(state.handoffPromptEdited || h.prompt)}</textarea>
-        <div class="action-bar" style="margin-top:10px;">
-          <button class="btn btn-primary btn-grow" data-action="launch-handoff">${escapeHtml(t("btnLaunchNew"))}</button>
-          <button class="btn" data-action="copy-handoff">${escapeHtml(t("btnCopyHandoff"))}</button>
+        <div class="action-bar" style="margin-top:12px;">
+          <button type="button" class="btn btn-primary btn-grow" data-action="launch-handoff">${ICONS.handoff}<span>${escapeHtml(t("btnLaunchNew"))}</span></button>
+          <button type="button" class="btn" data-action="copy-handoff">${ICONS.copy}<span>${escapeHtml(t("btnCopyHandoff"))}</span></button>
         </div>
       </div>
     `;
@@ -280,10 +281,14 @@ function renderHealthTab(t) {
       ${renderCulpritsList(a, t, 5)}
     </div>
     <div class="action-bar" data-tour="step-2">
-      <button class="btn ${isDanger ? "btn-danger-cta" : "btn-primary"} btn-grow" data-action="open-handoff">
-        ${escapeHtml(t("btnHandoff"))}
+      <button type="button" class="btn ${isDanger ? "btn-danger-cta" : "btn-primary"} btn-grow" data-action="open-handoff">
+        ${ICONS.handoff}
+        <span>${escapeHtml(t("btnHandoff"))}</span>
       </button>
-      <button class="btn" data-action="copy-compact">${escapeHtml(t("btnCopyCompact"))}</button>
+      <button type="button" class="btn" data-action="copy-compact">
+        ${ICONS.compact}
+        <span>${escapeHtml(t("btnCopyCompact"))}</span>
+      </button>
     </div>
   `;
 }
@@ -377,7 +382,7 @@ function renderSettingsTab(t) {
             <div class="radio-card ${s.displayMode === m.id ? "selected" : ""}" data-action="set-display-mode" data-val="${m.id}">
               <div class="radio-card-title">
                 <span>${escapeHtml(m.title)}</span>
-                <span>${s.displayMode === m.id ? "●" : "○"}</span>
+                <span class="radio-indicator" aria-hidden="true"></span>
               </div>
               <div class="radio-card-desc">${escapeHtml(m.desc)}</div>
             </div>
@@ -399,7 +404,7 @@ function renderSettingsTab(t) {
             <div class="radio-card ${s.chatTrigger === tr.id ? "selected" : ""}" data-action="set-chat-trigger" data-val="${tr.id}">
               <div class="radio-card-title">
                 <span>${escapeHtml(tr.title)}</span>
-                <span>${s.chatTrigger === tr.id ? "●" : "○"}</span>
+                <span class="radio-indicator" aria-hidden="true"></span>
               </div>
               <div class="radio-card-desc">
                 ${
@@ -445,7 +450,7 @@ function renderSettingsTab(t) {
       </div>
 
       <div>
-        <div class="card-subtitle" style="margin-bottom:6px;font-weight:600;">${escapeHtml(t("shapeLabel"))}</div>
+        <div class="section-label">${escapeHtml(t("shapeLabel"))}</div>
         <div class="shape-grid">
           ${shapes
             .map(
@@ -466,7 +471,7 @@ function renderSettingsTab(t) {
       </div>
 
       <div>
-        <div class="card-subtitle" style="margin-bottom:6px;font-weight:600;">${escapeHtml(t("presetsLabel"))}</div>
+        <div class="section-label">${escapeHtml(t("presetsLabel"))}</div>
         <div class="preset-strip">
           ${UI_COLOR_PRESETS.map(
             (p) => `
@@ -486,7 +491,7 @@ function renderSettingsTab(t) {
       </div>
 
       <div>
-        <div class="card-subtitle" style="margin-bottom:6px;font-weight:600;">${escapeHtml(t("colorsLabel"))}</div>
+        <div class="section-label">${escapeHtml(t("colorsLabel"))}</div>
         <div class="color-grid">
           ${colorFields
             .map(
@@ -534,7 +539,7 @@ function renderSettingsTab(t) {
       <div class="card-title">${escapeHtml(t("settingsTourTitle"))}</div>
       <div class="card-subtitle">${escapeHtml(t("settingsTourDesc"))}</div>
       <div>
-        <button class="btn" data-action="replay-tour">${escapeHtml(t("btnReplayTour"))}</button>
+        <button type="button" class="btn" data-action="replay-tour">${ICONS.compass}<span>${escapeHtml(t("btnReplayTour"))}</span></button>
       </div>
     </div>
   `;
@@ -669,22 +674,23 @@ function render() {
           <span>${escapeHtml(t("appName"))}</span>
         </div>
         <div class="topbar-actions">
-          <button class="btn btn-ghost btn-sm" data-action="replay-tour" title="${escapeHtml(t("btnReplayTour"))}">? ${escapeHtml(t("replayTourShort"))}</button>
-          <button class="btn btn-ghost btn-sm" data-action="toggle-lang">${escapeHtml(t("langToggle"))}</button>
-          <button class="btn btn-sm" data-action="refresh">↻ ${escapeHtml(t("refresh"))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="replay-tour" title="${escapeHtml(t("btnReplayTour"))}">${ICONS.compass}<span>${escapeHtml(t("replayTourShort"))}</span></button>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="toggle-lang">${escapeHtml(t("langToggle"))}</button>
+          <button type="button" class="btn btn-sm" data-action="refresh">${ICONS.refresh}<span>${escapeHtml(t("refresh"))}</span></button>
         </div>
       </header>
       <nav class="tabbar">
-        <button class="tab-btn ${state.tab === "health" ? "active" : ""}" data-action="switch-tab" data-tab="health">
-          ${escapeHtml(t("tabHealth"))}
+        <button type="button" class="tab-btn ${state.tab === "health" ? "active" : ""}" data-action="switch-tab" data-tab="health">
+          <span>${escapeHtml(t("tabHealth"))}</span>
           ${state.analysis ? `<span class="tab-pill">${state.analysis.score}</span>` : ""}
         </button>
-        <button class="tab-btn ${state.tab === "sessions" ? "active" : ""}" data-action="switch-tab" data-tab="sessions">
-          ${escapeHtml(t("tabSessions"))}
+        <button type="button" class="tab-btn ${state.tab === "sessions" ? "active" : ""}" data-action="switch-tab" data-tab="sessions">
+          <span>${escapeHtml(t("tabSessions"))}</span>
           <span class="tab-pill">${state.sessions.length}</span>
         </button>
-        <button class="tab-btn ${state.tab === "settings" ? "active" : ""}" data-action="switch-tab" data-tab="settings" data-tour="step-3">
-          ${escapeHtml(t("tabSettings"))}
+        <button type="button" class="tab-btn ${state.tab === "settings" ? "active" : ""}" data-action="switch-tab" data-tab="settings" data-tour="step-3">
+          ${ICONS.sliders}
+          <span>${escapeHtml(t("tabSettings"))}</span>
           <span class="tab-pill">${escapeHtml(modeDot)}</span>
         </button>
       </nav>

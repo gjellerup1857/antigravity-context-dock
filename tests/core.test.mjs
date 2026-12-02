@@ -446,7 +446,7 @@ test("8. Zero-dependency bundled dist/server.mjs passes full MCP Stdio JSON-RPC 
   }
 });
 
-test("9. Custom barStyle & hex colors sanitize inputs and adapt 0-token chat symbols", () => {
+test("9. Custom barStyle & hex colors sanitize inputs and emit zero-emoji geometric strips", () => {
   const tmp = mkTmpDir();
   const mgr = new ContextDockManager({ dataDir: tmp });
   const defaults = mgr.getSettings();
@@ -457,10 +457,9 @@ test("9. Custom barStyle & hex colors sanitize inputs and adapt 0-token chat sym
   assert.equal(defaults.colors.fatigued, "#fb923c");
   assert.equal(defaults.colors.rot, "#f87171");
   assert.equal(defaults.colors.compaction, "#60a5fa");
-  assert.equal(hexToChatSymbol(defaults.colors.healthy, "rounded"), "🟩");
-  assert.equal(hexToChatSymbol(defaults.colors.drifting, "rounded"), "🟨");
-  assert.equal(hexToChatSymbol(defaults.colors.fatigued, "rounded"), "🟧");
-  assert.equal(hexToChatSymbol(defaults.colors.rot, "rounded"), "🟥");
+  assert.equal(hexToChatSymbol(defaults.colors.healthy, "rounded"), "▰");
+  assert.equal(hexToChatSymbol(defaults.colors.healthy, "square"), "■");
+  assert.equal(hexToChatSymbol(defaults.colors.healthy, "dot"), "●");
 
   // Reject CSS injection / malformed hex and expand 3-char hex safely
   const saved = mgr.saveSettings({
@@ -481,12 +480,6 @@ test("9. Custom barStyle & hex colors sanitize inputs and adapt 0-token chat sym
   assert.equal(partial.colors.fatigued, "#8b5cf6");
   assert.equal(partial.colors.rot, "#e11d48");
 
-  // Rounded barStyle maps to rounded square symbols matching custom hues
-  assert.equal(hexToChatSymbol("#00bbff", "rounded"), "🟦");
-  assert.equal(hexToChatSymbol("#8b5cf6", "rounded"), "🟪");
-  assert.equal(hexToChatSymbol("#16a34a", "rounded"), "🟩");
-  assert.equal(hexToChatSymbol("#16a34a", "dot"), "🟢");
-
   const strip = buildCompactChatMinimap(
     [
       { band: "healthy", hadCompactionBefore: false, hadCompactionDuring: false },
@@ -496,19 +489,32 @@ test("9. Custom barStyle & hex colors sanitize inputs and adapt 0-token chat sym
     10,
     partial
   );
-  assert.equal(strip, "🟦🟪┃🟥");
+  assert.equal(strip, "[▱▰|▰]");
 });
 
-test("10. UI enforces minimum 12px font size across all stylesheets and scripts", () => {
+test("10. UI & Server enforce minimum 14px font size and zero pictographic emojis", () => {
   const uiDir = path.join(ROOT, "ui", "src");
-  const files = fs.readdirSync(uiDir);
-  const violations = [];
-  for (const f of files) {
+  const serverDir = path.join(ROOT, "server");
+  const sizeViolations = [];
+  const emojiViolations = [];
+  const emojiRe = /\p{Extended_Pictographic}/gu;
+
+  for (const f of fs.readdirSync(uiDir)) {
     const text = fs.readFileSync(path.join(uiDir, f), "utf8");
     for (const m of text.matchAll(/font-size\s*:\s*([0-9.]+)px/g)) {
       const px = parseFloat(m[1]);
-      if (px < 12) violations.push(`${f}: ${m[0]}`);
+      if (px < 14) sizeViolations.push(`${f}: ${m[0]}`);
     }
+    const emojis = text.match(emojiRe);
+    if (emojis) emojiViolations.push(`ui/src/${f}: ${[...new Set(emojis)].join(" ")}`);
   }
-  assert.deepEqual(violations, []);
+
+  for (const f of fs.readdirSync(serverDir)) {
+    const text = fs.readFileSync(path.join(serverDir, f), "utf8");
+    const emojis = text.match(emojiRe);
+    if (emojis) emojiViolations.push(`server/${f}: ${[...new Set(emojis)].join(" ")}`);
+  }
+
+  assert.deepEqual(sizeViolations, []);
+  assert.deepEqual(emojiViolations, []);
 });
