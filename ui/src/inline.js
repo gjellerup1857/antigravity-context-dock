@@ -238,7 +238,7 @@ function renderMicroHealth(t) {
                 <span class="micro-culprit-text" title="${escapeHtml(c.targetHint || "")}">
                   #${c.turnIndex} ${escapeHtml(c.toolName || "step")}${c.targetHint ? ` · ${escapeHtml(c.targetHint)}` : ""}
                 </span>
-                <span class="culprit-delta" style="padding:1px 5px;font-size:10.5px;">+${fmtTok(c.deltaTokens)}</span>
+                <span class="culprit-delta" style="padding:1px 6px;font-size:12px;">+${fmtTok(c.deltaTokens)}</span>
               </div>
             `
             )
@@ -297,7 +297,7 @@ function renderMicroHandoff(t) {
       <div class="micro-top">
         <div style="display:flex;align-items:center;gap:6px;min-width:0;">
           <span style="display:inline-flex;align-items:center;gap:5px;font-weight:800;font-size:13px;">${LOGO_SVG} Smart Handoff</span>
-          <span class="saving-pill" style="font-size:10.5px;">${escapeHtml(t("handoffSaving", { saved: fmtTok(h.estimatedSavedTokens) }))}</span>
+          <span class="saving-pill" style="font-size:12px;">${escapeHtml(t("handoffSaving", { saved: fmtTok(h.estimatedSavedTokens) }))}</span>
         </div>
         <div class="micro-score-wrap">
           <button type="button" class="micro-btn" data-action="switch-mode" data-mode="health">${isZh ? "← 狀態卡" : "← Status"}</button>

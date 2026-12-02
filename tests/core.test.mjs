@@ -498,3 +498,17 @@ test("9. Custom barStyle & hex colors sanitize inputs and adapt 0-token chat sym
   );
   assert.equal(strip, "🟦🟪┃🟥");
 });
+
+test("10. UI enforces minimum 12px font size across all stylesheets and scripts", () => {
+  const uiDir = path.join(ROOT, "ui", "src");
+  const files = fs.readdirSync(uiDir);
+  const violations = [];
+  for (const f of files) {
+    const text = fs.readFileSync(path.join(uiDir, f), "utf8");
+    for (const m of text.matchAll(/font-size\s*:\s*([0-9.]+)px/g)) {
+      const px = parseFloat(m[1]);
+      if (px < 12) violations.push(`${f}: ${m[0]}`);
+    }
+  }
+  assert.deepEqual(violations, []);
+});
