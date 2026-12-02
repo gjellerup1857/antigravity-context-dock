@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/gjellerup1857/context-dock/releases/latest"><img src="https://img.shields.io/badge/version-v1.1.2-4f46e5?style=flat-square" alt="Version v1.1.2" /></a>
+  <a href="https://github.com/gjellerup1857/context-dock/releases/latest"><img src="https://img.shields.io/badge/version-v1.2.0-4f46e5?style=flat-square" alt="Version v1.2.0" /></a>
   <img src="https://img.shields.io/badge/runtime_deps-0_(self--contained)-16a34a?style=flat-square" alt="Zero runtime dependencies" />
   <img src="https://img.shields.io/badge/chat_hook_cost-0_LLM_tokens-0284c7?style=flat-square" alt="Zero LLM tokens" />
   <img src="https://img.shields.io/badge/agy_plugin_validate-passing-16a34a?style=flat-square" alt="agy plugin validate passing" />
@@ -54,11 +54,15 @@ On first open, a local dimmed spotlight highlights (1) the Health Gauge & Turn M
   <img src="assets/screenshots/02-spotlight-onboarding.png" alt="Context Dock Spotlight Onboarding" width="660" />
 </p>
 
-### 3. Inline `/handoff` Card (Dark Mode) — Distill & Launch Fresh Chat
-Run `/context` or `/handoff` directly inside chat to open an interactive inline card without leaving the conversation stream. Toggle which sections to include, see estimated tokens saved, edit freely, and launch a clean conversation in one click.
+### 3. Purpose-Built Compact Inline Chat Cards (`/context` & `/handoff`)
+Designed specifically for the conversation stream (~188px tall, zero scroll — separate from the full sidebar dashboard): scan score, auto-fit color-coded Turn Minimap (even at 90+ turns), 1-line turn inspector, collapsible top spike, and direct Smart Handoff / `/compact` buttons.
 
 <p align="center">
-  <img src="assets/screenshots/03-inline-handoff-dark.png" alt="Context Dock Inline Smart Handoff Dark Mode" width="660" />
+  <img src="assets/screenshots/05-inline-health-compact.png" alt="Context Dock Compact Inline Health Card" width="660" />
+</p>
+
+<p align="center">
+  <img src="assets/screenshots/03-inline-handoff-dark.png" alt="Context Dock Compact Inline Smart Handoff Dark Mode" width="660" />
 </p>
 
 ### 4. Display Surfaces, Bar Shape & Custom Color Settings (Synced Live with Hooks)
@@ -107,7 +111,7 @@ Context Dock reads real metrics from Antigravity's local `transcript.jsonl` (`in
 
 **macOS / Linux:**
 ```bash
-curl -fsSL https://github.com/gjellerup1857/context-dock/releases/latest/download/context-dock-v1.1.2.zip -o /tmp/context-dock.zip \
+curl -fsSL https://github.com/gjellerup1857/context-dock/releases/latest/download/context-dock-v1.2.0.zip -o /tmp/context-dock.zip \
   && unzip -q -o /tmp/context-dock.zip -d /tmp/context-dock-pkg \
   && bash /tmp/context-dock-pkg/install.sh \
   && rm -rf /tmp/context-dock.zip /tmp/context-dock-pkg
@@ -115,7 +119,7 @@ curl -fsSL https://github.com/gjellerup1857/context-dock/releases/latest/downloa
 
 **Windows (PowerShell):**
 ```powershell
-Invoke-WebRequest https://github.com/gjellerup1857/context-dock/releases/latest/download/context-dock-v1.1.2.zip -OutFile "$env:TEMP\context-dock.zip"
+Invoke-WebRequest https://github.com/gjellerup1857/context-dock/releases/latest/download/context-dock-v1.2.0.zip -OutFile "$env:TEMP\context-dock.zip"
 Expand-Archive "$env:TEMP\context-dock.zip" "$env:TEMP\context-dock-pkg" -Force
 & "$env:TEMP\context-dock-pkg\install.ps1"
 ```
