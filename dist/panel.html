@@ -26,21 +26,21 @@
   --cd-accent-fg: #ffffff;
   --cd-accent-soft: rgba(79, 70, 229, 0.12);
 
-  /* Health Bands */
-  --cd-green: #16a34a;
-  --cd-green-fg: #15803d;
-  --cd-green-bg: rgba(22, 163, 74, 0.13);
-  --cd-yellow: #d97706;
+  /* Health Bands (Default: Soft Pastel) */
+  --cd-green: #34d399;
+  --cd-green-fg: #047857;
+  --cd-green-bg: rgba(52, 211, 153, 0.16);
+  --cd-yellow: #fbbf24;
   --cd-yellow-fg: #b45309;
-  --cd-yellow-bg: rgba(217, 119, 6, 0.15);
-  --cd-orange: #ea580c;
+  --cd-yellow-bg: rgba(251, 191, 36, 0.18);
+  --cd-orange: #fb923c;
   --cd-orange-fg: #c2410c;
-  --cd-orange-bg: rgba(234, 88, 12, 0.15);
-  --cd-red: #dc2626;
+  --cd-orange-bg: rgba(251, 146, 60, 0.18);
+  --cd-red: #f87171;
   --cd-red-fg: #b91c1c;
-  --cd-red-bg: rgba(220, 38, 38, 0.14);
-  --cd-compaction: #0284c7;
-  --cd-compaction-bg: rgba(2, 132, 199, 0.14);
+  --cd-red-bg: rgba(248, 113, 113, 0.16);
+  --cd-compaction: #60a5fa;
+  --cd-compaction-bg: rgba(96, 165, 250, 0.18);
 
   --cd-font: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif);
   --cd-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -131,20 +131,20 @@
   --cd-accent-hover: #4338ca;
   --cd-accent-fg: #ffffff;
   --cd-accent-soft: rgba(79, 70, 229, 0.12);
-  --cd-green: #16a34a;
-  --cd-green-fg: #15803d;
-  --cd-green-bg: rgba(22, 163, 74, 0.13);
-  --cd-yellow: #d97706;
+  --cd-green: #34d399;
+  --cd-green-fg: #047857;
+  --cd-green-bg: rgba(52, 211, 153, 0.16);
+  --cd-yellow: #fbbf24;
   --cd-yellow-fg: #b45309;
-  --cd-yellow-bg: rgba(217, 119, 6, 0.15);
-  --cd-orange: #ea580c;
+  --cd-yellow-bg: rgba(251, 191, 36, 0.18);
+  --cd-orange: #fb923c;
   --cd-orange-fg: #c2410c;
-  --cd-orange-bg: rgba(234, 88, 12, 0.15);
-  --cd-red: #dc2626;
+  --cd-orange-bg: rgba(251, 146, 60, 0.18);
+  --cd-red: #f87171;
   --cd-red-fg: #b91c1c;
-  --cd-red-bg: rgba(220, 38, 38, 0.14);
-  --cd-compaction: #0284c7;
-  --cd-compaction-bg: rgba(2, 132, 199, 0.14);
+  --cd-red-bg: rgba(248, 113, 113, 0.16);
+  --cd-compaction: #60a5fa;
+  --cd-compaction-bg: rgba(96, 165, 250, 0.18);
   --cd-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
 }
 
@@ -1580,7 +1580,7 @@ container holding the app. Specify either width or maxWidth, and either height o
           </div>
         `).join("")}
     </div>
-  `}async function Vs(e){try{if(navigator.clipboard&&navigator.clipboard.writeText)return await navigator.clipboard.writeText(e),!0}catch{}try{let n=document.createElement("textarea");return n.value=e,n.style.position="fixed",n.style.left="-9999px",document.body.appendChild(n),n.select(),document.execCommand("copy"),document.body.removeChild(n),!0}catch{return!1}}async function Lb(e,n,i,o){let t=String(n||"").trim();if(t){try{let r=e?.getHostCapabilities?.();if(e&&r?.message){await e.sendMessage({role:"user",content:[{type:"text",text:t}],_meta:{"com.google.antigravity/message":{target:"new"}}}),i(o("toastLaunchedNew"));return}}catch{}await Vs(t),i(o("toastFallbackCopy"))}}var cn={healthy:"#16a34a",drifting:"#eab308",fatigued:"#f97316",rot:"#ef4444",compaction:"#0284c7"},tf=[{id:"classic",label:"Classic",labelZh:"\u7D93\u5178\u56DB\u8272",colors:{healthy:"#16a34a",drifting:"#eab308",fatigued:"#f97316",rot:"#ef4444",compaction:"#0284c7"}},{id:"pastel",label:"Soft Pastel",labelZh:"\u67D4\u548C\u83AB\u862D\u8FEA",colors:{healthy:"#34d399",drifting:"#fbbf24",fatigued:"#fb923c",rot:"#f87171",compaction:"#60a5fa"}},{id:"ocean",label:"Ocean Coral",labelZh:"\u6D77\u6D0B\u73CA\u745A",colors:{healthy:"#06b6d4",drifting:"#6366f1",fatigued:"#ec4899",rot:"#e11d48",compaction:"#38bdf8"}},{id:"colorblind",label:"Colorblind Safe",labelZh:"\u8272\u89BA\u53CB\u5584",colors:{healthy:"#009e73",drifting:"#e69f00",fatigued:"#d55e00",rot:"#cc79a7",compaction:"#0072b2"}}];function Ow(e,n){let i=typeof e=="string"?e.trim():"",o=/^#[0-9a-fA-F]{6}$/.test(i)?i:n;return[parseInt(o.slice(1,3),16),parseInt(o.slice(3,5),16),parseInt(o.slice(5,7),16),o.toLowerCase()]}function Nw(e,n,i,o){let t=(.299*e+.587*n+.114*i)/255;return o?t<.55?`rgb(${Math.round(e+(255-e)*.45)}, ${Math.round(n+(255-n)*.45)}, ${Math.round(i+(255-i)*.45)})`:`rgb(${e}, ${n}, ${i})`:t>.52?`rgb(${Math.round(e*.64)}, ${Math.round(n*.64)}, ${Math.round(i*.64)})`:`rgb(${e}, ${n}, ${i})`}function tr(e={}){let n=["rounded","pill","square","dot"].includes(e?.barStyle)?e.barStyle:"rounded";document.documentElement.setAttribute("data-bar-style",n);let i={...cn,...e?.colors||{}},o=document.documentElement.getAttribute("data-theme"),t=o==="dark"||o!=="light"&&typeof window<"u"&&window.matchMedia?.("(prefers-color-scheme: dark)")?.matches,r=t?.22:.14,a=[["healthy","green"],["drifting","yellow"],["fatigued","orange"],["rot","red"],["compaction","compaction"]],s=document.documentElement.style;for(let[c,u]of a){let[l,p,m,f]=Ow(i[c],cn[c]);s.setProperty(`--cd-${u}`,f),s.setProperty(`--cd-${u}-bg`,`rgba(${l}, ${p}, ${m}, ${r})`),u!=="compaction"&&s.setProperty(`--cd-${u}-fg`,Nw(l,p,m,t))}}function nf(e){if(!e)return;(e.theme==="dark"||e.theme==="light")&&document.documentElement.setAttribute("data-theme",e.theme);let n=e.styles?.variables;if(n&&typeof n=="object"){let i=document.documentElement.style;for(let[o,t]of Object.entries(n))typeof o=="string"&&o.startsWith("--")&&typeof t=="string"&&i.setProperty(o,t)}}var ln=document.getElementById("app"),af=!!window.__CONTEXT_DOCK_MOCK__,wt=null,y={loading:!af,error:"",tab:"health",showHandoffView:!1,selectedTurnIndex:-1,selectedConversationId:"",locale:"zh-TW",settings:{displayMode:"both",chatTrigger:"threshold",minimapOrientation:"horizontal",barStyle:"rounded",colors:{...cn},warnTokens:12e4,orangeTokens:25e4,redTokens:4e5,contextWindowTokens:1e6,onboardingCompleted:!1,locale:"auto"},analysis:null,handoff:null,compactCommand:"/compact",sessions:[],handoffOpts:{includeGoal:!0,includeRecentRequests:!0,includeFiles:!0,includeGit:!0,includeTranscriptRef:!0,customNote:""},handoffPromptEdited:"",tourActive:!1,tourStep:0,toastMsg:""},Mb=null;function st(e){y.toastMsg=e,rf(),clearTimeout(Mb),Mb=setTimeout(()=>{y.toastMsg="",rf()},3200)}function rf(){let e=document.getElementById("cd-toast");if(e&&e.remove(),!y.toastMsg)return;let n=document.createElement("div");n.id="cd-toast",n.className="toast",n.textContent=y.toastMsg,document.body.appendChild(n)}function Fs(e,n=!1){if(!e||e.ok===!1){y.error=e?.error||"Failed to load state",y.loading=!1,Ce();return}y.loading=!1,y.error="",e.settings&&(y.settings={...y.settings,...e.settings,colors:{...cn,...e.settings.colors||{}}}),y.locale=Ls(y.settings.locale),tr(y.settings),e.analysis&&(y.analysis=e.analysis,y.selectedConversationId=e.analysis.conversationId||y.selectedConversationId,(y.selectedTurnIndex<0||y.selectedTurnIndex>=(e.analysis.turns?.length||0))&&(y.selectedTurnIndex=Math.max(0,(e.analysis.turns?.length||1)-1))),e.handoff&&(y.handoff=e.handoff,y.handoffPromptEdited=e.handoff.prompt||""),e.compactCommand&&(y.compactCommand=e.compactCommand),Array.isArray(e.sessions)&&(y.sessions=e.sessions),!n&&e.initialTab&&(y.tab=e.initialTab),!y.settings.onboardingCompleted&&!y.tourActive&&y.tab==="health"&&!y.showHandoffView&&(y.tourActive=!0,y.tourStep=0),Ce()}async function sf(e,n={}){if(af){if(e==="cd_update_settings"){let o=n.colors?{...y.settings.colors,...n.colors}:y.settings.colors;return y.settings={...y.settings,...n,colors:o},y.locale=Ls(y.settings.locale),tr(y.settings),Ce(),{ok:!0}}return{ok:!0}}return wt&&(await wt.callServerTool({name:e,arguments:n}))?.structuredContent||null}async function of(e=y.selectedConversationId){try{let n=await sf("cd_get_state",{conversationId:e||void 0,includeSessions:!0});n&&Fs(n,!0)}catch(n){let i=un(y.locale);st(`${i("errorPrefix")}${n.message||n}`)}}async function Ve(e,n=!1){let i=un(y.locale);try{let o=await sf("cd_update_settings",{...e,conversationId:y.selectedConversationId||void 0});o&&o.analysis?Fs(o,!0):(y.settings={...y.settings,...e},y.locale=Ls(y.settings.locale),Ce()),n||st(i("toastSaved"))}catch(o){st(`${i("errorPrefix")}${o.message||o}`)}}async function Vb(){let e=un(y.locale);try{let n=await sf("cd_build_handoff",{conversationId:y.selectedConversationId||void 0,...y.handoffOpts});n?.handoff&&(y.handoff=n.handoff,y.handoffPromptEdited=n.handoff.prompt||"",Ce())}catch(n){st(`${e("errorPrefix")}${n.message||n}`)}}function Aw(e){if(y.showHandoffView){let o=y.handoff||{prompt:"",estimatedPromptTokens:0,estimatedSavedTokens:0};return`
+  `}async function Vs(e){try{if(navigator.clipboard&&navigator.clipboard.writeText)return await navigator.clipboard.writeText(e),!0}catch{}try{let n=document.createElement("textarea");return n.value=e,n.style.position="fixed",n.style.left="-9999px",document.body.appendChild(n),n.select(),document.execCommand("copy"),document.body.removeChild(n),!0}catch{return!1}}async function Lb(e,n,i,o){let t=String(n||"").trim();if(t){try{let r=e?.getHostCapabilities?.();if(e&&r?.message){await e.sendMessage({role:"user",content:[{type:"text",text:t}],_meta:{"com.google.antigravity/message":{target:"new"}}}),i(o("toastLaunchedNew"));return}}catch{}await Vs(t),i(o("toastFallbackCopy"))}}var cn={healthy:"#34d399",drifting:"#fbbf24",fatigued:"#fb923c",rot:"#f87171",compaction:"#60a5fa"},tf=[{id:"pastel",label:"Soft Pastel (Default)",labelZh:"\u67D4\u548C\u83AB\u862D\u8FEA\uFF08\u9810\u8A2D\uFF09",colors:{healthy:"#34d399",drifting:"#fbbf24",fatigued:"#fb923c",rot:"#f87171",compaction:"#60a5fa"}},{id:"classic",label:"Classic",labelZh:"\u7D93\u5178\u56DB\u8272",colors:{healthy:"#16a34a",drifting:"#eab308",fatigued:"#f97316",rot:"#ef4444",compaction:"#0284c7"}},{id:"ocean",label:"Ocean Coral",labelZh:"\u6D77\u6D0B\u73CA\u745A",colors:{healthy:"#06b6d4",drifting:"#6366f1",fatigued:"#ec4899",rot:"#e11d48",compaction:"#38bdf8"}},{id:"colorblind",label:"Colorblind Safe",labelZh:"\u8272\u89BA\u53CB\u5584",colors:{healthy:"#009e73",drifting:"#e69f00",fatigued:"#d55e00",rot:"#cc79a7",compaction:"#0072b2"}}];function Ow(e,n){let i=typeof e=="string"?e.trim():"",o=/^#[0-9a-fA-F]{6}$/.test(i)?i:n;return[parseInt(o.slice(1,3),16),parseInt(o.slice(3,5),16),parseInt(o.slice(5,7),16),o.toLowerCase()]}function Nw(e,n,i,o){let t=(.299*e+.587*n+.114*i)/255;return o?t<.55?`rgb(${Math.round(e+(255-e)*.45)}, ${Math.round(n+(255-n)*.45)}, ${Math.round(i+(255-i)*.45)})`:`rgb(${e}, ${n}, ${i})`:t>.52?`rgb(${Math.round(e*.64)}, ${Math.round(n*.64)}, ${Math.round(i*.64)})`:`rgb(${e}, ${n}, ${i})`}function tr(e={}){let n=["rounded","pill","square","dot"].includes(e?.barStyle)?e.barStyle:"rounded";document.documentElement.setAttribute("data-bar-style",n);let i={...cn,...e?.colors||{}},o=document.documentElement.getAttribute("data-theme"),t=o==="dark"||o!=="light"&&typeof window<"u"&&window.matchMedia?.("(prefers-color-scheme: dark)")?.matches,r=t?.22:.14,a=[["healthy","green"],["drifting","yellow"],["fatigued","orange"],["rot","red"],["compaction","compaction"]],s=document.documentElement.style;for(let[c,u]of a){let[l,p,m,f]=Ow(i[c],cn[c]);s.setProperty(`--cd-${u}`,f),s.setProperty(`--cd-${u}-bg`,`rgba(${l}, ${p}, ${m}, ${r})`),u!=="compaction"&&s.setProperty(`--cd-${u}-fg`,Nw(l,p,m,t))}}function nf(e){if(!e)return;(e.theme==="dark"||e.theme==="light")&&document.documentElement.setAttribute("data-theme",e.theme);let n=e.styles?.variables;if(n&&typeof n=="object"){let i=document.documentElement.style;for(let[o,t]of Object.entries(n))typeof o=="string"&&o.startsWith("--")&&typeof t=="string"&&i.setProperty(o,t)}}var ln=document.getElementById("app"),af=!!window.__CONTEXT_DOCK_MOCK__,wt=null,y={loading:!af,error:"",tab:"health",showHandoffView:!1,selectedTurnIndex:-1,selectedConversationId:"",locale:"zh-TW",settings:{displayMode:"both",chatTrigger:"threshold",minimapOrientation:"horizontal",barStyle:"rounded",colors:{...cn},warnTokens:12e4,orangeTokens:25e4,redTokens:4e5,contextWindowTokens:1e6,onboardingCompleted:!1,locale:"auto"},analysis:null,handoff:null,compactCommand:"/compact",sessions:[],handoffOpts:{includeGoal:!0,includeRecentRequests:!0,includeFiles:!0,includeGit:!0,includeTranscriptRef:!0,customNote:""},handoffPromptEdited:"",tourActive:!1,tourStep:0,toastMsg:""},Mb=null;function st(e){y.toastMsg=e,rf(),clearTimeout(Mb),Mb=setTimeout(()=>{y.toastMsg="",rf()},3200)}function rf(){let e=document.getElementById("cd-toast");if(e&&e.remove(),!y.toastMsg)return;let n=document.createElement("div");n.id="cd-toast",n.className="toast",n.textContent=y.toastMsg,document.body.appendChild(n)}function Fs(e,n=!1){if(!e||e.ok===!1){y.error=e?.error||"Failed to load state",y.loading=!1,Ce();return}y.loading=!1,y.error="",e.settings&&(y.settings={...y.settings,...e.settings,colors:{...cn,...e.settings.colors||{}}}),y.locale=Ls(y.settings.locale),tr(y.settings),e.analysis&&(y.analysis=e.analysis,y.selectedConversationId=e.analysis.conversationId||y.selectedConversationId,(y.selectedTurnIndex<0||y.selectedTurnIndex>=(e.analysis.turns?.length||0))&&(y.selectedTurnIndex=Math.max(0,(e.analysis.turns?.length||1)-1))),e.handoff&&(y.handoff=e.handoff,y.handoffPromptEdited=e.handoff.prompt||""),e.compactCommand&&(y.compactCommand=e.compactCommand),Array.isArray(e.sessions)&&(y.sessions=e.sessions),!n&&e.initialTab&&(y.tab=e.initialTab),!y.settings.onboardingCompleted&&!y.tourActive&&y.tab==="health"&&!y.showHandoffView&&(y.tourActive=!0,y.tourStep=0),Ce()}async function sf(e,n={}){if(af){if(e==="cd_update_settings"){let o=n.colors?{...y.settings.colors,...n.colors}:y.settings.colors;return y.settings={...y.settings,...n,colors:o},y.locale=Ls(y.settings.locale),tr(y.settings),Ce(),{ok:!0}}return{ok:!0}}return wt&&(await wt.callServerTool({name:e,arguments:n}))?.structuredContent||null}async function of(e=y.selectedConversationId){try{let n=await sf("cd_get_state",{conversationId:e||void 0,includeSessions:!0});n&&Fs(n,!0)}catch(n){let i=un(y.locale);st(`${i("errorPrefix")}${n.message||n}`)}}async function Ve(e,n=!1){let i=un(y.locale);try{let o=await sf("cd_update_settings",{...e,conversationId:y.selectedConversationId||void 0});o&&o.analysis?Fs(o,!0):(y.settings={...y.settings,...e},y.locale=Ls(y.settings.locale),Ce()),n||st(i("toastSaved"))}catch(o){st(`${i("errorPrefix")}${o.message||o}`)}}async function Vb(){let e=un(y.locale);try{let n=await sf("cd_build_handoff",{conversationId:y.selectedConversationId||void 0,...y.handoffOpts});n?.handoff&&(y.handoff=n.handoff,y.handoffPromptEdited=n.handoff.prompt||"",Ce())}catch(n){st(`${e("errorPrefix")}${n.message||n}`)}}function Aw(e){if(y.showHandoffView){let o=y.handoff||{prompt:"",estimatedPromptTokens:0,estimatedSavedTokens:0};return`
       <div class="card">
         <div class="card-header">
           <div>

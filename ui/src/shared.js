@@ -588,25 +588,25 @@ export async function dispatchSmartHandoff(app, promptText, showToast, t) {
 }
 
 export const DEFAULT_UI_COLORS = {
-  healthy: "#16a34a",
-  drifting: "#eab308",
-  fatigued: "#f97316",
-  rot: "#ef4444",
-  compaction: "#0284c7",
+  healthy: "#34d399",
+  drifting: "#fbbf24",
+  fatigued: "#fb923c",
+  rot: "#f87171",
+  compaction: "#60a5fa",
 };
 
 export const UI_COLOR_PRESETS = [
+  {
+    id: "pastel",
+    label: "Soft Pastel (Default)",
+    labelZh: "柔和莫蘭迪（預設）",
+    colors: { healthy: "#34d399", drifting: "#fbbf24", fatigued: "#fb923c", rot: "#f87171", compaction: "#60a5fa" },
+  },
   {
     id: "classic",
     label: "Classic",
     labelZh: "經典四色",
     colors: { healthy: "#16a34a", drifting: "#eab308", fatigued: "#f97316", rot: "#ef4444", compaction: "#0284c7" },
-  },
-  {
-    id: "pastel",
-    label: "Soft Pastel",
-    labelZh: "柔和莫蘭迪",
-    colors: { healthy: "#34d399", drifting: "#fbbf24", fatigued: "#fb923c", rot: "#f87171", compaction: "#60a5fa" },
   },
   {
     id: "ocean",

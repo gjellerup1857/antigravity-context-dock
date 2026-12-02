@@ -449,7 +449,18 @@ test("8. Zero-dependency bundled dist/server.mjs passes full MCP Stdio JSON-RPC 
 test("9. Custom barStyle & hex colors sanitize inputs and adapt 0-token chat symbols", () => {
   const tmp = mkTmpDir();
   const mgr = new ContextDockManager({ dataDir: tmp });
-  assert.equal(mgr.getSettings().barStyle, "rounded");
+  const defaults = mgr.getSettings();
+  assert.equal(defaults.barStyle, "rounded");
+  // Default Soft Pastel palette
+  assert.equal(defaults.colors.healthy, "#34d399");
+  assert.equal(defaults.colors.drifting, "#fbbf24");
+  assert.equal(defaults.colors.fatigued, "#fb923c");
+  assert.equal(defaults.colors.rot, "#f87171");
+  assert.equal(defaults.colors.compaction, "#60a5fa");
+  assert.equal(hexToChatSymbol(defaults.colors.healthy, "rounded"), "🟩");
+  assert.equal(hexToChatSymbol(defaults.colors.drifting, "rounded"), "🟨");
+  assert.equal(hexToChatSymbol(defaults.colors.fatigued, "rounded"), "🟧");
+  assert.equal(hexToChatSymbol(defaults.colors.rot, "rounded"), "🟥");
 
   // Reject CSS injection / malformed hex and expand 3-char hex safely
   const saved = mgr.saveSettings({

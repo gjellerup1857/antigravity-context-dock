@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/gjellerup1857/context-dock/releases/latest"><img src="https://img.shields.io/badge/version-v1.1.0-4f46e5?style=flat-square" alt="Version v1.1.0" /></a>
+  <a href="https://github.com/gjellerup1857/context-dock/releases/latest"><img src="https://img.shields.io/badge/version-v1.1.1-4f46e5?style=flat-square" alt="Version v1.1.1" /></a>
   <img src="https://img.shields.io/badge/runtime_deps-0_(self--contained)-16a34a?style=flat-square" alt="Zero runtime dependencies" />
   <img src="https://img.shields.io/badge/chat_hook_cost-0_LLM_tokens-0284c7?style=flat-square" alt="Zero LLM tokens" />
   <img src="https://img.shields.io/badge/agy_plugin_validate-passing-16a34a?style=flat-square" alt="agy plugin validate passing" />
@@ -33,7 +33,7 @@ Long coding conversations in AI IDEs quietly suffer from **Context Rot**: as tok
 - **Dual-Surface by Default + 3-Step Spotlight Onboarding:** Installs with **Both** (0-token chat health bar + right side panel) enabled. On first open, a dimmed spotlight coachmark walks you through the health gauge, Smart Handoff, and `⚙ Settings` (accessible from the panel or left sidebar **Plugins → Context Dock**), where you can switch between **Both / Chat Only / Sidebar Only** and tune alert triggers anytime.
 - **Top Context Bloat Culprits:** Pinpoints the exact `run_command`, `read_file`, or tool calls that caused the largest single-step token jumps.
 - **One-Click Smart Handoff (`/handoff`):** Distills your primary goal, recent directives, touched files, and a live read-only `git status` / `git diff --stat` snapshot into a clean ~700-token handoff prompt — and launches a fresh `🟢` conversation in one click via native `target: "new"` dispatch (with automatic clipboard fallback in full-page sidebar view).
-- **Customizable Progress Bar Shape & Any `#RRGGBB` Colors:** Rounded rectangles by default (switchable between **Rounded Rect**, **Capsule Pill**, **Sharp Square**, and **Circle Dot**), 4 curated palettes (Classic, Soft Pastel, Ocean Coral, Colorblind Safe), and 5 independent color pickers + hex inputs with instant live preview synced across the dashboard, inline cards, and 0-token chat alerts.
+- **Customizable Progress Bar Shape & Any `#RRGGBB` Colors:** Rounded rectangles + **Soft Pastel** palette by default (switchable between **Rounded Rect**, **Capsule Pill**, **Sharp Square**, and **Circle Dot**), 4 curated palettes (Soft Pastel, Classic, Ocean Coral, Colorblind Safe), and 5 independent color pickers + hex inputs with instant live preview synced across the dashboard, inline cards, and 0-token chat alerts.
 - **100% Local & Zero Runtime Dependencies:** Self-contained esbuild bundles (`dist/server.mjs`, `dist/panel.html`, `dist/inline.html`, `scripts/*.mjs`). No external servers, no telemetry, no `node_modules` required after install.
 
 ---
@@ -107,7 +107,7 @@ Context Dock reads real metrics from Antigravity's local `transcript.jsonl` (`in
 
 **macOS / Linux:**
 ```bash
-curl -fsSL https://github.com/gjellerup1857/context-dock/releases/latest/download/context-dock-v1.1.0.zip -o /tmp/context-dock.zip \
+curl -fsSL https://github.com/gjellerup1857/context-dock/releases/latest/download/context-dock-v1.1.1.zip -o /tmp/context-dock.zip \
   && unzip -q -o /tmp/context-dock.zip -d /tmp/context-dock-pkg \
   && bash /tmp/context-dock-pkg/install.sh \
   && rm -rf /tmp/context-dock.zip /tmp/context-dock-pkg
@@ -115,7 +115,7 @@ curl -fsSL https://github.com/gjellerup1857/context-dock/releases/latest/downloa
 
 **Windows (PowerShell):**
 ```powershell
-Invoke-WebRequest https://github.com/gjellerup1857/context-dock/releases/latest/download/context-dock-v1.1.0.zip -OutFile "$env:TEMP\context-dock.zip"
+Invoke-WebRequest https://github.com/gjellerup1857/context-dock/releases/latest/download/context-dock-v1.1.1.zip -OutFile "$env:TEMP\context-dock.zip"
 Expand-Archive "$env:TEMP\context-dock.zip" "$env:TEMP\context-dock-pkg" -Force
 & "$env:TEMP\context-dock-pkg\install.ps1"
 ```

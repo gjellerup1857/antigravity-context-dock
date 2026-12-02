@@ -23,14 +23,26 @@ export const VALID_LOCALES = ["auto", "zh-TW", "en"];
 export const VALID_BAR_STYLES = ["rounded", "pill", "square", "dot"];
 
 export const DEFAULT_COLORS = Object.freeze({
-  healthy: "#16a34a",
-  drifting: "#eab308",
-  fatigued: "#f97316",
-  rot: "#ef4444",
-  compaction: "#0284c7",
+  healthy: "#34d399",
+  drifting: "#fbbf24",
+  fatigued: "#fb923c",
+  rot: "#f87171",
+  compaction: "#60a5fa",
 });
 
 export const COLOR_PRESETS = Object.freeze([
+  {
+    id: "pastel",
+    label: "Soft Pastel (Default)",
+    labelZh: "柔和莫蘭迪（預設）",
+    colors: {
+      healthy: "#34d399",
+      drifting: "#fbbf24",
+      fatigued: "#fb923c",
+      rot: "#f87171",
+      compaction: "#60a5fa",
+    },
+  },
   {
     id: "classic",
     label: "Classic",
@@ -41,18 +53,6 @@ export const COLOR_PRESETS = Object.freeze([
       fatigued: "#f97316",
       rot: "#ef4444",
       compaction: "#0284c7",
-    },
-  },
-  {
-    id: "pastel",
-    label: "Soft Pastel",
-    labelZh: "柔和莫蘭迪",
-    colors: {
-      healthy: "#34d399",
-      drifting: "#fbbf24",
-      fatigued: "#fb923c",
-      rot: "#f87171",
-      compaction: "#60a5fa",
     },
   },
   {
@@ -816,13 +816,17 @@ export function buildHandoffDraft({
 
 const CHAT_SYMBOL_PALETTE = [
   { rgb: [22, 163, 74], square: "🟩", dot: "🟢" },
+  { rgb: [52, 211, 153], square: "🟩", dot: "🟢" },
   { rgb: [6, 182, 212], square: "🟦", dot: "🔵" },
   { rgb: [59, 130, 246], square: "🟦", dot: "🔵" },
   { rgb: [139, 92, 246], square: "🟪", dot: "🟣" },
   { rgb: [236, 72, 153], square: "🟪", dot: "🟣" },
   { rgb: [234, 179, 8], square: "🟨", dot: "🟡" },
+  { rgb: [251, 191, 36], square: "🟨", dot: "🟡" },
   { rgb: [249, 115, 22], square: "🟧", dot: "🟠" },
+  { rgb: [251, 146, 60], square: "🟧", dot: "🟠" },
   { rgb: [239, 68, 68], square: "🟥", dot: "🔴" },
+  { rgb: [248, 113, 113], square: "🟥", dot: "🔴" },
   { rgb: [120, 72, 48], square: "🟫", dot: "🟤" },
   { rgb: [30, 41, 59], square: "⬛", dot: "⚫" },
   { rgb: [241, 245, 249], square: "⬜", dot: "⚪" },
