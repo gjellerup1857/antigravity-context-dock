@@ -11,7 +11,10 @@
 
 import { App } from "@modelcontextprotocol/ext-apps";
 import {
+  DEFAULT_UI_COLORS,
   LOGO_SVG,
+  UI_COLOR_PRESETS,
+  applyCustomAppearance,
   bandLabel,
   copyToClipboard,
   createTranslator,
@@ -41,6 +44,8 @@ let state = {
     displayMode: "both",
     chatTrigger: "threshold",
     minimapOrientation: "horizontal",
+    barStyle: "rounded",
+    colors: { ...DEFAULT_UI_COLORS },
     warnTokens: 120000,
     orangeTokens: 250000,
     redTokens: 400000,
@@ -98,8 +103,15 @@ function applyPayload(payload, preserveTab = false) {
   }
   state.loading = false;
   state.error = "";
-  if (payload.settings) state.settings = payload.settings;
+  if (payload.settings) {
+    state.settings = {
+      ...state.settings,
+      ...payload.settings,
+      colors: { ...DEFAULT_UI_COLORS, ...(payload.settings.colors || {}) },
+    };
+  }
   state.locale = detectLocale(state.settings.locale);
+  applyCustomAppearance(state.settings);
   if (payload.analysis) {
     state.analysis = payload.analysis;
     state.selectedConversationId = payload.analysis.conversationId || state.selectedConversationId;
@@ -136,8 +148,12 @@ function applyPayload(payload, preserveTab = false) {
 async function callServer(name, args = {}) {
   if (isMockMode) {
     if (name === "cd_update_settings") {
-      state.settings = { ...state.settings, ...args };
+      const mergedColors = args.colors
+        ? { ...state.settings.colors, ...args.colors }
+        : state.settings.colors;
+      state.settings = { ...state.settings, ...args, colors: mergedColors };
       state.locale = detectLocale(state.settings.locale);
+      applyCustomAppearance(state.settings);
       render();
       return { ok: true };
     }
@@ -316,16 +332,36 @@ function renderSessionsTab(t) {
 
 function renderSettingsTab(t) {
   const s = state.settings;
+  const cols = { ...DEFAULT_UI_COLORS, ...(s.colors || {}) };
+  const barStyle = s.barStyle || "rounded";
   const modes = [
     { id: "both", title: t("modeBothTitle"), desc: t("modeBothDesc") },
     { id: "chat_only", title: t("modeChatTitle"), desc: t("modeChatDesc") },
     { id: "sidebar_only", title: t("modeSidebarTitle"), desc: t("modeSidebarDesc") },
   ];
   const triggers = [
-    { id: "threshold", title: t("trigThresholdTitle"), desc: t("trigThresholdDesc") },
-    { id: "every_turn", title: t("trigEveryTitle"), desc: t("trigEveryDesc") },
-    { id: "critical", title: t("trigCriticalTitle"), desc: t("trigCriticalDesc") },
-    { id: "off", title: t("trigOffTitle"), desc: t("trigOffDesc") },
+    {
+      id: "threshold",
+      title: t("trigThresholdTitle"),
+      desc: t("trigThresholdDesc"),
+      swatches: ["drifting", "fatigued", "rot"],
+    },
+    { id: "every_turn", title: t("trigEveryTitle"), desc: t("trigEveryDesc"), swatches: [] },
+    { id: "critical", title: t("trigCriticalTitle"), desc: t("trigCriticalDesc"), swatches: ["rot"] },
+    { id: "off", title: t("trigOffTitle"), desc: t("trigOffDesc"), swatches: [] },
+  ];
+  const shapes = [
+    { id: "rounded", label: t("shapeRounded") },
+    { id: "pill", label: t("shapePill") },
+    { id: "square", label: t("shapeSquare") },
+    { id: "dot", label: t("shapeDot") },
+  ];
+  const colorFields = [
+    { key: "healthy", label: t("colHealthy"), dotClass: "dot-healthy" },
+    { key: "drifting", label: t("colDrifting"), dotClass: "dot-drifting" },
+    { key: "fatigued", label: t("colFatigued"), dotClass: "dot-fatigued" },
+    { key: "rot", label: t("colRot"), dotClass: "dot-rot" },
+    { key: "compaction", label: t("colCompaction"), dotClass: "dot-compaction" },
   ];
 
   return `
@@ -365,7 +401,15 @@ function renderSettingsTab(t) {
                 <span>${escapeHtml(tr.title)}</span>
                 <span>${s.chatTrigger === tr.id ? "●" : "○"}</span>
               </div>
-              <div class="radio-card-desc">${escapeHtml(tr.desc)}</div>
+              <div class="radio-card-desc">
+                ${
+                  tr.swatches.length
+                    ? `<span class="inline-swatches">${tr.swatches
+                        .map((sw) => `<span class="status-dot dot-${sw}"></span>`)
+                        .join("")}</span> `
+                    : ""
+                }${escapeHtml(tr.desc)}
+              </div>
             </div>
           `
           )
@@ -374,18 +418,109 @@ function renderSettingsTab(t) {
     </div>
 
     <div class="card settings-group">
+      <div>
+        <div class="card-title">${escapeHtml(t("settingsAppearanceTitle"))}</div>
+        <div class="card-subtitle">${escapeHtml(t("settingsAppearanceSub"))}</div>
+      </div>
+
+      <div class="appearance-preview">
+        <div class="appearance-preview-label">
+          <span>${escapeHtml(t("previewLabel"))}</span>
+          <span class="chip">${escapeHtml(shapes.find((x) => x.id === barStyle)?.label || barStyle)}</span>
+        </div>
+        <div class="waterline-track">
+          <div class="waterline-fill" style="width:68%;background:linear-gradient(90deg, var(--cd-green) 0%, var(--cd-yellow) 45%, var(--cd-orange) 75%, var(--cd-red) 100%)"></div>
+        </div>
+        <div class="preview-blocks">
+          <span class="turn-block" style="background:var(--cd-green)"></span>
+          <span class="turn-block" style="background:var(--cd-green)"></span>
+          <span class="turn-block" style="background:var(--cd-yellow)"></span>
+          <span class="turn-block" style="background:var(--cd-yellow)"></span>
+          <span class="turn-block" style="background:var(--cd-orange)"></span>
+          <span class="compaction-divider-v"></span>
+          <span class="turn-block" style="background:var(--cd-orange)"></span>
+          <span class="turn-block" style="background:var(--cd-red)"></span>
+          <span class="turn-block" style="background:var(--cd-red)"></span>
+        </div>
+      </div>
+
+      <div>
+        <div class="card-subtitle" style="margin-bottom:6px;font-weight:600;">${escapeHtml(t("shapeLabel"))}</div>
+        <div class="shape-grid">
+          ${shapes
+            .map(
+              (sh) => `
+              <button type="button" class="shape-card ${barStyle === sh.id ? "selected" : ""}" data-action="set-bar-style" data-val="${sh.id}">
+                <span class="shape-sample s-${sh.id}">
+                  <span style="background:var(--cd-green)"></span>
+                  <span style="background:var(--cd-yellow)"></span>
+                  <span style="background:var(--cd-orange)"></span>
+                  <span style="background:var(--cd-red)"></span>
+                </span>
+                <span>${escapeHtml(sh.label)}</span>
+              </button>
+            `
+            )
+            .join("")}
+        </div>
+      </div>
+
+      <div>
+        <div class="card-subtitle" style="margin-bottom:6px;font-weight:600;">${escapeHtml(t("presetsLabel"))}</div>
+        <div class="preset-strip">
+          ${UI_COLOR_PRESETS.map(
+            (p) => `
+            <button type="button" class="preset-btn" data-action="apply-palette" data-preset="${p.id}">
+              <span class="preset-dots">
+                <i style="background:${p.colors.healthy}"></i>
+                <i style="background:${p.colors.drifting}"></i>
+                <i style="background:${p.colors.fatigued}"></i>
+                <i style="background:${p.colors.rot}"></i>
+                <i style="background:${p.colors.compaction}"></i>
+              </span>
+              <span>${escapeHtml(state.locale === "zh-TW" ? p.labelZh : p.label)}</span>
+            </button>
+          `
+          ).join("")}
+        </div>
+      </div>
+
+      <div>
+        <div class="card-subtitle" style="margin-bottom:6px;font-weight:600;">${escapeHtml(t("colorsLabel"))}</div>
+        <div class="color-grid">
+          ${colorFields
+            .map(
+              (cf) => `
+              <div class="color-item">
+                <div class="color-item-label">
+                  <span class="status-dot ${cf.dotClass}"></span>
+                  <span>${escapeHtml(cf.label)}</span>
+                </div>
+                <div class="color-picker-row">
+                  <input class="color-native" type="color" data-color-key="${cf.key}" value="${escapeHtml(cols[cf.key])}" />
+                  <input class="input color-hex" type="text" maxlength="7" data-color-hex="${cf.key}" value="${escapeHtml(cols[cf.key])}" />
+                </div>
+              </div>
+            `
+            )
+            .join("")}
+        </div>
+      </div>
+    </div>
+
+    <div class="card settings-group">
       <div class="card-title">${escapeHtml(t("settingsThresholdsTitle"))}</div>
       <div class="threshold-grid">
         <label class="field-label">
-          ${escapeHtml(t("lblWarn"))}
+          <span><span class="status-dot dot-drifting" style="margin-right:5px;"></span>${escapeHtml(t("lblWarn"))}</span>
           <input class="input" id="inp-warn" type="number" step="10000" min="10000" value="${s.warnTokens}" />
         </label>
         <label class="field-label">
-          ${escapeHtml(t("lblOrange"))}
+          <span><span class="status-dot dot-fatigued" style="margin-right:5px;"></span>${escapeHtml(t("lblOrange"))}</span>
           <input class="input" id="inp-orange" type="number" step="10000" min="30000" value="${s.orangeTokens}" />
         </label>
         <label class="field-label">
-          ${escapeHtml(t("lblRed"))}
+          <span><span class="status-dot dot-rot" style="margin-right:5px;"></span>${escapeHtml(t("lblRed"))}</span>
           <input class="input" id="inp-red" type="number" step="10000" min="60000" value="${s.redTokens}" />
         </label>
       </div>
@@ -616,6 +751,12 @@ rootEl.addEventListener("click", async (e) => {
     await updateSettings({ displayMode: el.getAttribute("data-val") });
   } else if (action === "set-chat-trigger") {
     await updateSettings({ chatTrigger: el.getAttribute("data-val") });
+  } else if (action === "set-bar-style") {
+    await updateSettings({ barStyle: el.getAttribute("data-val") });
+  } else if (action === "apply-palette") {
+    const presetId = el.getAttribute("data-preset");
+    const preset = UI_COLOR_PRESETS.find((p) => p.id === presetId);
+    if (preset) await updateSettings({ colors: { ...preset.colors } });
   } else if (action === "restore-both") {
     await updateSettings({ displayMode: "both" });
   } else if (action === "save-thresholds") {
@@ -628,6 +769,8 @@ rootEl.addEventListener("click", async (e) => {
       displayMode: "both",
       chatTrigger: "threshold",
       minimapOrientation: "horizontal",
+      barStyle: "rounded",
+      colors: { ...DEFAULT_UI_COLORS },
       warnTokens: 120000,
       orangeTokens: 250000,
       redTokens: 400000,
@@ -646,6 +789,21 @@ rootEl.addEventListener("change", async (e) => {
   if (opt) {
     state.handoffOpts[opt] = Boolean(e.target.checked);
     await rebuildHandoff();
+    return;
+  }
+  const colorKey = e.target.getAttribute?.("data-color-key");
+  if (colorKey && /^#[0-9a-fA-F]{6}$/.test(e.target.value)) {
+    await updateSettings({ colors: { [colorKey]: e.target.value.toLowerCase() } });
+    return;
+  }
+  const hexKey = e.target.getAttribute?.("data-color-hex");
+  if (hexKey) {
+    const val = e.target.value.trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(val)) {
+      await updateSettings({ colors: { [hexKey]: val.toLowerCase() } });
+    } else {
+      render();
+    }
   }
 });
 
@@ -656,6 +814,23 @@ rootEl.addEventListener("input", (e) => {
     state.handoffOpts.customNote = e.target.value;
     clearTimeout(window.__cdNoteDebounce);
     window.__cdNoteDebounce = setTimeout(rebuildHandoff, 350);
+  } else if (e.target.hasAttribute?.("data-color-key")) {
+    const key = e.target.getAttribute("data-color-key");
+    const val = e.target.value.toLowerCase();
+    state.settings.colors = { ...state.settings.colors, [key]: val };
+    applyCustomAppearance(state.settings);
+    const hexInput = rootEl.querySelector(`[data-color-hex="${key}"]`);
+    if (hexInput) hexInput.value = val;
+  } else if (e.target.hasAttribute?.("data-color-hex")) {
+    const key = e.target.getAttribute("data-color-hex");
+    const val = e.target.value.trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(val)) {
+      const lower = val.toLowerCase();
+      state.settings.colors = { ...state.settings.colors, [key]: lower };
+      applyCustomAppearance(state.settings);
+      const picker = rootEl.querySelector(`[data-color-key="${key}"]`);
+      if (picker) picker.value = lower;
+    }
   }
 });
 
@@ -681,7 +856,7 @@ async function init() {
     return;
   }
 
-  app = new App({ name: "Context Dock", version: "1.0.0" });
+  app = new App({ name: "Context Dock", version: "1.1.0" });
   app.ontoolresult = (result) => {
     if (result?.structuredContent) {
       applyPayload(result.structuredContent, false);
@@ -689,6 +864,7 @@ async function init() {
   };
   app.onhostcontextchanged = (ctx) => {
     syncHostTheme(ctx);
+    applyCustomAppearance(state.settings);
   };
 
   try {

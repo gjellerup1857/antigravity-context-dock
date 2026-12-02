@@ -7,9 +7,12 @@ import { execFileSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
   ContextDockManager,
+  DEFAULT_COLORS,
   DEFAULT_SETTINGS,
   analyzeTranscript,
+  buildCompactChatMinimap,
   buildHandoffDraft,
+  hexToChatSymbol,
   normalizeSettings,
 } from "../server/core.mjs";
 
@@ -425,11 +428,62 @@ test("8. Zero-dependency bundled dist/server.mjs passes full MCP Stdio JSON-RPC 
 
     const upd = await rpc("tools/call", {
       name: "cd_update_settings",
-      arguments: { displayMode: "chat_only", onboardingCompleted: true },
+      arguments: {
+        displayMode: "chat_only",
+        barStyle: "rounded",
+        colors: { healthy: "#06b6d4", rot: "#e11d48" },
+        onboardingCompleted: true,
+      },
     });
     assert.equal(upd.result.structuredContent.settings.displayMode, "chat_only");
+    assert.equal(upd.result.structuredContent.settings.barStyle, "rounded");
+    assert.equal(upd.result.structuredContent.settings.colors.healthy, "#06b6d4");
+    assert.equal(upd.result.structuredContent.settings.colors.rot, "#e11d48");
+    assert.equal(upd.result.structuredContent.settings.colors.drifting, DEFAULT_COLORS.drifting);
     assert.equal(upd.result.structuredContent.settings.onboardingCompleted, true);
   } finally {
     proc.kill();
   }
+});
+
+test("9. Custom barStyle & hex colors sanitize inputs and adapt 0-token chat symbols", () => {
+  const tmp = mkTmpDir();
+  const mgr = new ContextDockManager({ dataDir: tmp });
+  assert.equal(mgr.getSettings().barStyle, "rounded");
+
+  // Reject CSS injection / malformed hex and expand 3-char hex safely
+  const saved = mgr.saveSettings({
+    barStyle: "rounded",
+    colors: {
+      healthy: "#0bf", // 3-char hex -> #00bbff
+      drifting: "red; background:url(javascript:alert(1))", // rejected -> default
+      rot: "#E11D48",
+    },
+  });
+  assert.equal(saved.colors.healthy, "#00bbff");
+  assert.equal(saved.colors.drifting, DEFAULT_COLORS.drifting);
+  assert.equal(saved.colors.rot, "#e11d48");
+
+  // Partial update preserves previous custom colors
+  const partial = mgr.saveSettings({ colors: { fatigued: "#8b5cf6" } });
+  assert.equal(partial.colors.healthy, "#00bbff");
+  assert.equal(partial.colors.fatigued, "#8b5cf6");
+  assert.equal(partial.colors.rot, "#e11d48");
+
+  // Rounded barStyle maps to rounded square symbols matching custom hues
+  assert.equal(hexToChatSymbol("#00bbff", "rounded"), "🟦");
+  assert.equal(hexToChatSymbol("#8b5cf6", "rounded"), "🟪");
+  assert.equal(hexToChatSymbol("#16a34a", "rounded"), "🟩");
+  assert.equal(hexToChatSymbol("#16a34a", "dot"), "🟢");
+
+  const strip = buildCompactChatMinimap(
+    [
+      { band: "healthy", hadCompactionBefore: false, hadCompactionDuring: false },
+      { band: "fatigued", hadCompactionBefore: false, hadCompactionDuring: true },
+      { band: "rot", hadCompactionBefore: false, hadCompactionDuring: false },
+    ],
+    10,
+    partial
+  );
+  assert.equal(strip, "🟦🟪┃🟥");
 });

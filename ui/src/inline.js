@@ -5,7 +5,9 @@
 
 import { App } from "@modelcontextprotocol/ext-apps";
 import {
+  DEFAULT_UI_COLORS,
   LOGO_SVG,
+  applyCustomAppearance,
   copyToClipboard,
   createTranslator,
   detectLocale,
@@ -74,8 +76,15 @@ function applyPayload(payload, preserveMode = false) {
   }
   state.loading = false;
   state.error = "";
-  if (payload.settings) state.settings = { ...state.settings, ...payload.settings };
+  if (payload.settings) {
+    state.settings = {
+      ...state.settings,
+      ...payload.settings,
+      colors: { ...DEFAULT_UI_COLORS, ...(payload.settings.colors || {}) },
+    };
+  }
   state.locale = detectLocale(state.settings.locale);
+  applyCustomAppearance(state.settings);
   if (payload.analysis) {
     state.analysis = payload.analysis;
     if (
@@ -273,7 +282,7 @@ async function init() {
     return;
   }
 
-  app = new App({ name: "Context Dock Inline", version: "1.0.0" });
+  app = new App({ name: "Context Dock Inline", version: "1.1.0" });
   app.ontoolresult = (result) => {
     if (result?.structuredContent) {
       applyPayload(result.structuredContent, false);
@@ -281,6 +290,7 @@ async function init() {
   };
   app.onhostcontextchanged = (ctx) => {
     syncHostTheme(ctx);
+    applyCustomAppearance(state.settings);
   };
 
   try {

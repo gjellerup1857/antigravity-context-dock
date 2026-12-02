@@ -20,11 +20,73 @@ export const VALID_DISPLAY_MODES = ["both", "chat_only", "sidebar_only"];
 export const VALID_CHAT_TRIGGERS = ["threshold", "every_turn", "critical", "off"];
 export const VALID_ORIENTATIONS = ["horizontal", "vertical"];
 export const VALID_LOCALES = ["auto", "zh-TW", "en"];
+export const VALID_BAR_STYLES = ["rounded", "pill", "square", "dot"];
+
+export const DEFAULT_COLORS = Object.freeze({
+  healthy: "#16a34a",
+  drifting: "#eab308",
+  fatigued: "#f97316",
+  rot: "#ef4444",
+  compaction: "#0284c7",
+});
+
+export const COLOR_PRESETS = Object.freeze([
+  {
+    id: "classic",
+    label: "Classic",
+    labelZh: "經典四色",
+    colors: {
+      healthy: "#16a34a",
+      drifting: "#eab308",
+      fatigued: "#f97316",
+      rot: "#ef4444",
+      compaction: "#0284c7",
+    },
+  },
+  {
+    id: "pastel",
+    label: "Soft Pastel",
+    labelZh: "柔和莫蘭迪",
+    colors: {
+      healthy: "#34d399",
+      drifting: "#fbbf24",
+      fatigued: "#fb923c",
+      rot: "#f87171",
+      compaction: "#60a5fa",
+    },
+  },
+  {
+    id: "ocean",
+    label: "Ocean Coral",
+    labelZh: "海洋珊瑚",
+    colors: {
+      healthy: "#06b6d4",
+      drifting: "#6366f1",
+      fatigued: "#ec4899",
+      rot: "#e11d48",
+      compaction: "#38bdf8",
+    },
+  },
+  {
+    id: "colorblind",
+    label: "Colorblind Safe",
+    labelZh: "色覺友善",
+    colors: {
+      healthy: "#009e73",
+      drifting: "#e69f00",
+      fatigued: "#d55e00",
+      rot: "#cc79a7",
+      compaction: "#0072b2",
+    },
+  },
+]);
 
 export const DEFAULT_SETTINGS = Object.freeze({
   displayMode: "both", // "both" | "chat_only" | "sidebar_only"
   chatTrigger: "threshold", // "threshold" | "every_turn" | "critical" | "off"
   minimapOrientation: "horizontal", // "horizontal" | "vertical"
+  barStyle: "rounded", // "rounded" | "pill" | "square" | "dot"
+  colors: DEFAULT_COLORS,
   warnTokens: 120000,
   orangeTokens: 250000,
   redTokens: 400000,
@@ -32,6 +94,28 @@ export const DEFAULT_SETTINGS = Object.freeze({
   onboardingCompleted: false,
   locale: "auto",
 });
+
+export function normalizeHexColor(value, fallback) {
+  if (typeof value !== "string") return fallback;
+  const trimmed = value.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) return trimmed.toLowerCase();
+  if (/^#[0-9a-fA-F]{3}$/.test(trimmed)) {
+    const [, r, g, b] = trimmed;
+    return `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
+  }
+  return fallback;
+}
+
+export function normalizeColors(input = {}) {
+  const src = input && typeof input === "object" ? input : {};
+  return {
+    healthy: normalizeHexColor(src.healthy, DEFAULT_COLORS.healthy),
+    drifting: normalizeHexColor(src.drifting, DEFAULT_COLORS.drifting),
+    fatigued: normalizeHexColor(src.fatigued, DEFAULT_COLORS.fatigued),
+    rot: normalizeHexColor(src.rot, DEFAULT_COLORS.rot),
+    compaction: normalizeHexColor(src.compaction, DEFAULT_COLORS.compaction),
+  };
+}
 
 export const BAND_ORDER = Object.freeze({
   healthy: 0,
@@ -75,6 +159,10 @@ export function normalizeSettings(input = {}) {
   const locale = VALID_LOCALES.includes(src.locale)
     ? src.locale
     : DEFAULT_SETTINGS.locale;
+  const barStyle = VALID_BAR_STYLES.includes(src.barStyle)
+    ? src.barStyle
+    : DEFAULT_SETTINGS.barStyle;
+  const colors = normalizeColors(src.colors);
 
   let warnTokens = Number(src.warnTokens);
   if (!Number.isFinite(warnTokens) || warnTokens < 10000) warnTokens = DEFAULT_SETTINGS.warnTokens;
@@ -104,6 +192,8 @@ export function normalizeSettings(input = {}) {
     displayMode,
     chatTrigger,
     minimapOrientation,
+    barStyle,
+    colors,
     warnTokens,
     orangeTokens,
     redTokens,
@@ -724,17 +814,53 @@ export function buildHandoffDraft({
   };
 }
 
+const CHAT_SYMBOL_PALETTE = [
+  { rgb: [22, 163, 74], square: "🟩", dot: "🟢" },
+  { rgb: [6, 182, 212], square: "🟦", dot: "🔵" },
+  { rgb: [59, 130, 246], square: "🟦", dot: "🔵" },
+  { rgb: [139, 92, 246], square: "🟪", dot: "🟣" },
+  { rgb: [236, 72, 153], square: "🟪", dot: "🟣" },
+  { rgb: [234, 179, 8], square: "🟨", dot: "🟡" },
+  { rgb: [249, 115, 22], square: "🟧", dot: "🟠" },
+  { rgb: [239, 68, 68], square: "🟥", dot: "🔴" },
+  { rgb: [120, 72, 48], square: "🟫", dot: "🟤" },
+  { rgb: [30, 41, 59], square: "⬛", dot: "⚫" },
+  { rgb: [241, 245, 249], square: "⬜", dot: "⚪" },
+];
+
+export function hexToChatSymbol(hex, barStyle = "rounded") {
+  const clean = normalizeHexColor(hex, DEFAULT_COLORS.healthy);
+  const r = parseInt(clean.slice(1, 3), 16);
+  const g = parseInt(clean.slice(3, 5), 16);
+  const b = parseInt(clean.slice(5, 7), 16);
+  let best = CHAT_SYMBOL_PALETTE[0];
+  let bestDist = Infinity;
+  for (const entry of CHAT_SYMBOL_PALETTE) {
+    const dr = r - entry.rgb[0];
+    const dg = g - entry.rgb[1];
+    const db = b - entry.rgb[2];
+    const dist = dr * dr * 2 + dg * dg * 4 + db * db * 3;
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = entry;
+    }
+  }
+  return barStyle === "dot" ? best.dot : best.square;
+}
+
 /**
- * Render a compact color-coded Turn Minimap strip using emojis for 0-token chat `user_markdown`.
+ * Render a compact color-coded Turn Minimap strip for 0-token chat `user_markdown`.
+ * Adapts both shape (rounded squares vs dots) and closest hue to the user's custom colors.
  */
-export function buildCompactChatMinimap(turns = [], maxBlocks = 14) {
-  if (!Array.isArray(turns) || turns.length === 0) return "🟢";
+export function buildCompactChatMinimap(turns = [], maxBlocks = 14, settingsInput = {}) {
+  const s = normalizeSettings(settingsInput);
   const colorMap = {
-    healthy: "🟢",
-    drifting: "🟡",
-    fatigued: "🟠",
-    rot: "🔴",
+    healthy: hexToChatSymbol(s.colors.healthy, s.barStyle),
+    drifting: hexToChatSymbol(s.colors.drifting, s.barStyle),
+    fatigued: hexToChatSymbol(s.colors.fatigued, s.barStyle),
+    rot: hexToChatSymbol(s.colors.rot, s.barStyle),
   };
+  if (!Array.isArray(turns) || turns.length === 0) return colorMap.healthy;
   let slice = turns;
   let prefix = "";
   if (turns.length > maxBlocks) {
@@ -744,7 +870,7 @@ export function buildCompactChatMinimap(turns = [], maxBlocks = 14) {
   const tokens = [];
   for (const t of slice) {
     if (t.hadCompactionBefore) tokens.push("┃");
-    tokens.push(colorMap[t.band] || "🟢");
+    tokens.push(colorMap[t.band] || colorMap.healthy);
     if (t.hadCompactionDuring) tokens.push("┃");
   }
   return prefix + tokens.join("");
@@ -785,7 +911,11 @@ export class ContextDockManager {
 
   saveSettings(patch = {}) {
     const current = this.getSettings();
-    const merged = normalizeSettings({ ...current, ...patch });
+    const mergedColors =
+      patch && patch.colors && typeof patch.colors === "object"
+        ? { ...current.colors, ...patch.colors }
+        : current.colors;
+    const merged = normalizeSettings({ ...current, ...patch, colors: mergedColors });
     atomicWriteJson(this.getSettingsPath(), merged);
     return merged;
   }
@@ -1091,25 +1221,29 @@ export class ContextDockManager {
     atomicWriteJson(this.getHookStatePath(), hookState);
 
     const bandMeta = {
-      healthy: { icon: "🟢", label: "Healthy", advice: "Context is crisp and focused." },
+      healthy: {
+        icon: hexToChatSymbol(settings.colors.healthy, settings.barStyle),
+        label: "Healthy",
+        advice: "Context is crisp and focused.",
+      },
       drifting: {
-        icon: "🟡",
+        icon: hexToChatSymbol(settings.colors.drifting, settings.barStyle),
         label: "Drifting",
         advice: "Context is growing — run `/context` to inspect top token consumers.",
       },
       fatigued: {
-        icon: "🟠",
+        icon: hexToChatSymbol(settings.colors.fatigued, settings.barStyle),
         label: "Fatigued",
         advice: "Attention dilution rising — consider `/compact` or `/handoff` soon.",
       },
       rot: {
-        icon: "🔴",
+        icon: hexToChatSymbol(settings.colors.rot, settings.barStyle),
         label: "Context Rot",
         advice: "High drift risk — run `/handoff` to launch a clean conversation in 1 click.",
       },
     }[analysis.band];
 
-    const minimap = buildCompactChatMinimap(analysis.turns, 12);
+    const minimap = buildCompactChatMinimap(analysis.turns, 12, settings);
     const mdLines = [
       `> ${bandMeta.icon} **Context Dock · ${analysis.score}/100 (${bandMeta.label})** · \`${formatTokensCompact(
         analysis.totalCtxTokens

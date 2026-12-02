@@ -24,8 +24,10 @@ import {
   registerAppTool,
 } from "@modelcontextprotocol/ext-apps/server";
 import {
+  COLOR_PRESETS,
   ContextDockManager,
   DEFAULT_SETTINGS,
+  VALID_BAR_STYLES,
   VALID_CHAT_TRIGGERS,
   VALID_DISPLAY_MODES,
   VALID_LOCALES,
@@ -84,7 +86,7 @@ async function main() {
   const manager = new ContextDockManager({ dataDir });
 
   const server = new McpServer(
-    { name: "context-dock", version: "1.0.0" },
+    { name: "context-dock", version: "1.1.0" },
     { capabilities: { resources: {}, tools: {} } }
   );
 
@@ -130,6 +132,7 @@ async function main() {
       workspace: resolvedWorkspace,
       settings,
       defaults: DEFAULT_SETTINGS,
+      colorPresets: COLOR_PRESETS,
       analysis,
       handoff,
       compactCommand: buildCompactCommand(analysis),
@@ -348,6 +351,16 @@ async function main() {
         displayMode: z.enum(VALID_DISPLAY_MODES).optional(),
         chatTrigger: z.enum(VALID_CHAT_TRIGGERS).optional(),
         minimapOrientation: z.enum(VALID_ORIENTATIONS).optional(),
+        barStyle: z.enum(VALID_BAR_STYLES).optional(),
+        colors: z
+          .object({
+            healthy: z.string().optional(),
+            drifting: z.string().optional(),
+            fatigued: z.string().optional(),
+            rot: z.string().optional(),
+            compaction: z.string().optional(),
+          })
+          .optional(),
         warnTokens: z.number().optional(),
         orangeTokens: z.number().optional(),
         redTokens: z.number().optional(),

@@ -97,20 +97,35 @@ export const I18N = {
     settingsTriggerTitle: "2. 對話流 0-Token 健康條提醒時機",
     settingsTriggerSub: "採官方 metadata.user_markdown 注入，0 模型 Token 消耗、絕不每步洗版",
     trigThresholdTitle: "跨燈號門檻 / 壓縮時（預設）",
-    trigThresholdDesc: "進入 🟡/🟠/🔴 或系統剛執行自動壓縮時顯示 1 次",
+    trigThresholdDesc: "進入膨脹 / 疲勞 / 過載或系統剛執行自動壓縮時顯示 1 次",
     trigEveryTitle: "每輪對話完成時",
     trigEveryDesc: "每個新使用者輪次結束時更新 1 條精簡彩色健康條",
-    trigCriticalTitle: "僅紅燈或壓縮時",
+    trigCriticalTitle: "僅過載或壓縮時",
     trigCriticalDesc: "高度安靜，只在嚴重過載或自動壓縮時緊急提醒",
     trigOffTitle: "關閉自動提醒",
     trigOffDesc: "不自動注入，僅在你手動輸入 /context 時顯示互動卡片",
-    settingsThresholdsTitle: "3. 自訂燈號門檻（Token 數）",
-    lblWarn: "🟡 黃燈門檻",
-    lblOrange: "🟠 橘燈門檻",
-    lblRed: "🔴 紅燈門檻",
+    settingsAppearanceTitle: "3. 進度條樣式與自訂顏色（即時同步）",
+    settingsAppearanceSub: "預設圓角矩形 · 顏色與形狀會即時套用至儀表板、輪次條、內聯卡片與對話提醒",
+    previewLabel: "即時預覽（進度條 ＋ 輪次熱力條）",
+    shapeLabel: "進度條與色塊形狀",
+    shapeRounded: "圓角矩形",
+    shapePill: "圓弧膠囊",
+    shapeSquare: "俐落方塊",
+    shapeDot: "圓點",
+    presetsLabel: "一鍵套用色盤",
+    colorsLabel: "指定各狀態顏色（支援點選調色盤或輸入 #Hex 色碼）",
+    colHealthy: "健康",
+    colDrifting: "膨脹",
+    colFatigued: "疲勞",
+    colRot: "過載",
+    colCompaction: "壓縮線",
+    settingsThresholdsTitle: "4. 自訂燈號門檻（Token 數）",
+    lblWarn: "膨脹門檻 (Drifting)",
+    lblOrange: "疲勞門檻 (Fatigued)",
+    lblRed: "過載門檻 (Context Rot)",
     btnSaveThresholds: "儲存門檻設定",
-    btnResetDefaults: "重設預設值",
-    settingsTourTitle: "4. 互動新手教學（局部變暗聚光燈）",
+    btnResetDefaults: "重設全部預設值",
+    settingsTourTitle: "5. 互動新手教學（局部變暗聚光燈）",
     settingsTourDesc: "隨時重新播放 3 步聚光燈導覽，快速複習儀表板、Smart Handoff 與設定位置。",
     btnReplayTour: "✨ 重新播放 3 步新手教學",
     tourStepTag: "新手導覽 · 第 {cur} / {total} 步",
@@ -210,20 +225,35 @@ export const I18N = {
     settingsTriggerTitle: "2. 0-Token Chat Health Alert Timing",
     settingsTriggerSub: "Rendered via official metadata.user_markdown (0 LLM tokens, anti-spam guarded)",
     trigThresholdTitle: "On Band Crossing / Compaction (Default)",
-    trigThresholdDesc: "Notify once when entering 🟡/🟠/🔴 or right after an auto-compaction",
+    trigThresholdDesc: "Notify once when entering Drifting / Fatigued / Rot or after compaction",
     trigEveryTitle: "Every Completed Turn",
     trigEveryDesc: "Append one compact color bar at the end of each new user turn",
     trigCriticalTitle: "Critical & Compaction Only",
-    trigCriticalDesc: "Ultra-quiet: alert only on Context Rot (🔴) or compaction events",
+    trigCriticalDesc: "Ultra-quiet: alert only on Context Rot or compaction events",
     trigOffTitle: "Off (Manual Only)",
     trigOffDesc: "Never auto-inject; view health on demand with /context",
-    settingsThresholdsTitle: "3. Custom Token Thresholds",
-    lblWarn: "🟡 Yellow Threshold",
-    lblOrange: "🟠 Orange Threshold",
-    lblRed: "🔴 Red Threshold",
+    settingsAppearanceTitle: "3. Progress Bar Style & Custom Colors",
+    settingsAppearanceSub: "Rounded rectangles by default · Syncs live to dashboard, Turn Minimap, inline cards & chat alerts",
+    previewLabel: "Live Preview (Progress Bar + Turn Minimap)",
+    shapeLabel: "Bar & Block Shape",
+    shapeRounded: "Rounded Rect",
+    shapePill: "Capsule Pill",
+    shapeSquare: "Sharp Square",
+    shapeDot: "Circle Dot",
+    presetsLabel: "Quick Palettes",
+    colorsLabel: "Custom Colors (Pick or type any #RRGGBB hex)",
+    colHealthy: "Healthy",
+    colDrifting: "Drifting",
+    colFatigued: "Fatigued",
+    colRot: "Context Rot",
+    colCompaction: "Compaction",
+    settingsThresholdsTitle: "4. Custom Token Thresholds",
+    lblWarn: "Drifting Threshold",
+    lblOrange: "Fatigued Threshold",
+    lblRed: "Context Rot Threshold",
     btnSaveThresholds: "Save Thresholds",
-    btnResetDefaults: "Reset Defaults",
-    settingsTourTitle: "4. Spotlight Onboarding Guide",
+    btnResetDefaults: "Reset All Defaults",
+    settingsTourTitle: "5. Spotlight Onboarding Guide",
     settingsTourDesc: "Replay the 3-step dimmed spotlight tour anytime to review key features and settings.",
     btnReplayTour: "✨ Replay 3-Step Spotlight Guide",
     tourStepTag: "Quick Tour · Step {cur} of {total}",
@@ -555,6 +585,101 @@ export async function dispatchSmartHandoff(app, promptText, showToast, t) {
   }
   await copyToClipboard(text);
   showToast(t("toastFallbackCopy"));
+}
+
+export const DEFAULT_UI_COLORS = {
+  healthy: "#16a34a",
+  drifting: "#eab308",
+  fatigued: "#f97316",
+  rot: "#ef4444",
+  compaction: "#0284c7",
+};
+
+export const UI_COLOR_PRESETS = [
+  {
+    id: "classic",
+    label: "Classic",
+    labelZh: "經典四色",
+    colors: { healthy: "#16a34a", drifting: "#eab308", fatigued: "#f97316", rot: "#ef4444", compaction: "#0284c7" },
+  },
+  {
+    id: "pastel",
+    label: "Soft Pastel",
+    labelZh: "柔和莫蘭迪",
+    colors: { healthy: "#34d399", drifting: "#fbbf24", fatigued: "#fb923c", rot: "#f87171", compaction: "#60a5fa" },
+  },
+  {
+    id: "ocean",
+    label: "Ocean Coral",
+    labelZh: "海洋珊瑚",
+    colors: { healthy: "#06b6d4", drifting: "#6366f1", fatigued: "#ec4899", rot: "#e11d48", compaction: "#38bdf8" },
+  },
+  {
+    id: "colorblind",
+    label: "Colorblind Safe",
+    labelZh: "色覺友善",
+    colors: { healthy: "#009e73", drifting: "#e69f00", fatigued: "#d55e00", rot: "#cc79a7", compaction: "#0072b2" },
+  },
+];
+
+function parseHexRgb(hex, fallback) {
+  const s = typeof hex === "string" ? hex.trim() : "";
+  const valid = /^#[0-9a-fA-F]{6}$/.test(s) ? s : fallback;
+  return [
+    parseInt(valid.slice(1, 3), 16),
+    parseInt(valid.slice(3, 5), 16),
+    parseInt(valid.slice(5, 7), 16),
+    valid.toLowerCase(),
+  ];
+}
+
+function adjustReadableFg(r, g, b, isDark) {
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  if (isDark) {
+    if (lum < 0.55) {
+      const f = 0.45;
+      return `rgb(${Math.round(r + (255 - r) * f)}, ${Math.round(g + (255 - g) * f)}, ${Math.round(b + (255 - b) * f)})`;
+    }
+    return `rgb(${r}, ${g}, ${b})`;
+  }
+  if (lum > 0.52) {
+    const f = 0.64;
+    return `rgb(${Math.round(r * f)}, ${Math.round(g * f)}, ${Math.round(b * f)})`;
+  }
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+export function applyCustomAppearance(settings = {}) {
+  const barStyle = ["rounded", "pill", "square", "dot"].includes(settings?.barStyle)
+    ? settings.barStyle
+    : "rounded";
+  document.documentElement.setAttribute("data-bar-style", barStyle);
+
+  const colors = { ...DEFAULT_UI_COLORS, ...(settings?.colors || {}) };
+  const themeAttr = document.documentElement.getAttribute("data-theme");
+  const isDark =
+    themeAttr === "dark" ||
+    (themeAttr !== "light" &&
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-color-scheme: dark)")?.matches);
+  const bgAlpha = isDark ? 0.22 : 0.14;
+
+  const map = [
+    ["healthy", "green"],
+    ["drifting", "yellow"],
+    ["fatigued", "orange"],
+    ["rot", "red"],
+    ["compaction", "compaction"],
+  ];
+  const style = document.documentElement.style;
+  for (const [key, cssKey] of map) {
+    const [r, g, b, hex] = parseHexRgb(colors[key], DEFAULT_UI_COLORS[key]);
+    style.setProperty(`--cd-${cssKey}`, hex);
+    style.setProperty(`--cd-${cssKey}-bg`, `rgba(${r}, ${g}, ${b}, ${bgAlpha})`);
+    if (cssKey !== "compaction") {
+      style.setProperty(`--cd-${cssKey}-fg`, adjustReadableFg(r, g, b, isDark));
+    }
+  }
 }
 
 export function syncHostTheme(ctx) {

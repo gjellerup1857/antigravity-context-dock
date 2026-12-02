@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/gjellerup1857/context-dock/releases/latest"><img src="https://img.shields.io/badge/version-v1.0.0-4f46e5?style=flat-square" alt="Version v1.0.0" /></a>
+  <a href="https://github.com/gjellerup1857/context-dock/releases/latest"><img src="https://img.shields.io/badge/version-v1.1.0-4f46e5?style=flat-square" alt="Version v1.1.0" /></a>
   <img src="https://img.shields.io/badge/runtime_deps-0_(self--contained)-16a34a?style=flat-square" alt="Zero runtime dependencies" />
   <img src="https://img.shields.io/badge/chat_hook_cost-0_LLM_tokens-0284c7?style=flat-square" alt="Zero LLM tokens" />
   <img src="https://img.shields.io/badge/agy_plugin_validate-passing-16a34a?style=flat-square" alt="agy plugin validate passing" />
@@ -33,6 +33,7 @@ Long coding conversations in AI IDEs quietly suffer from **Context Rot**: as tok
 - **Dual-Surface by Default + 3-Step Spotlight Onboarding:** Installs with **Both** (0-token chat health bar + right side panel) enabled. On first open, a dimmed spotlight coachmark walks you through the health gauge, Smart Handoff, and `⚙ Settings` (accessible from the panel or left sidebar **Plugins → Context Dock**), where you can switch between **Both / Chat Only / Sidebar Only** and tune alert triggers anytime.
 - **Top Context Bloat Culprits:** Pinpoints the exact `run_command`, `read_file`, or tool calls that caused the largest single-step token jumps.
 - **One-Click Smart Handoff (`/handoff`):** Distills your primary goal, recent directives, touched files, and a live read-only `git status` / `git diff --stat` snapshot into a clean ~700-token handoff prompt — and launches a fresh `🟢` conversation in one click via native `target: "new"` dispatch (with automatic clipboard fallback in full-page sidebar view).
+- **Customizable Progress Bar Shape & Any `#RRGGBB` Colors:** Rounded rectangles by default (switchable between **Rounded Rect**, **Capsule Pill**, **Sharp Square**, and **Circle Dot**), 4 curated palettes (Classic, Soft Pastel, Ocean Coral, Colorblind Safe), and 5 independent color pickers + hex inputs with instant live preview synced across the dashboard, inline cards, and 0-token chat alerts.
 - **100% Local & Zero Runtime Dependencies:** Self-contained esbuild bundles (`dist/server.mjs`, `dist/panel.html`, `dist/inline.html`, `scripts/*.mjs`). No external servers, no telemetry, no `node_modules` required after install.
 
 ---
@@ -60,8 +61,8 @@ Run `/context` or `/handoff` directly inside chat to open an interactive inline 
   <img src="assets/screenshots/03-inline-handoff-dark.png" alt="Context Dock Inline Smart Handoff Dark Mode" width="660" />
 </p>
 
-### 4. Display Surface & 0-Token Alert Settings (Synced Live with Hooks)
-Choose **Both (Default)**, **Chat Only**, or **Sidebar Only**, control when 0-token chat health bars appear (`On Band Crossing / Compaction`, `Every Completed Turn`, `Critical & Compaction Only`, or `Off`), and customize your yellow/orange/red token thresholds.
+### 4. Display Surfaces, Bar Shape & Custom Color Settings (Synced Live with Hooks)
+Choose **Both (Default)**, **Chat Only**, or **Sidebar Only**, pick your **Progress Bar & Block Shape** (default: **Rounded Rect**), select a preset palette or enter any custom `#RRGGBB` hex colors with live preview, tune 0-token alert triggers, and customize token thresholds.
 
 <p align="center">
   <img src="assets/screenshots/04-settings-dual-mode.png" alt="Context Dock Display and Alert Settings" width="660" />
@@ -106,7 +107,7 @@ Context Dock reads real metrics from Antigravity's local `transcript.jsonl` (`in
 
 **macOS / Linux:**
 ```bash
-curl -fsSL https://github.com/gjellerup1857/context-dock/releases/latest/download/context-dock-v1.0.0.zip -o /tmp/context-dock.zip \
+curl -fsSL https://github.com/gjellerup1857/context-dock/releases/latest/download/context-dock-v1.1.0.zip -o /tmp/context-dock.zip \
   && unzip -q -o /tmp/context-dock.zip -d /tmp/context-dock-pkg \
   && bash /tmp/context-dock-pkg/install.sh \
   && rm -rf /tmp/context-dock.zip /tmp/context-dock-pkg
@@ -114,7 +115,7 @@ curl -fsSL https://github.com/gjellerup1857/context-dock/releases/latest/downloa
 
 **Windows (PowerShell):**
 ```powershell
-Invoke-WebRequest https://github.com/gjellerup1857/context-dock/releases/latest/download/context-dock-v1.0.0.zip -OutFile "$env:TEMP\context-dock.zip"
+Invoke-WebRequest https://github.com/gjellerup1857/context-dock/releases/latest/download/context-dock-v1.1.0.zip -OutFile "$env:TEMP\context-dock.zip"
 Expand-Archive "$env:TEMP\context-dock.zip" "$env:TEMP\context-dock-pkg" -Force
 & "$env:TEMP\context-dock-pkg\install.ps1"
 ```
@@ -152,6 +153,7 @@ agy plugin validate ~/.gemini/config/plugins/context-dock
 - **開箱雙開預設**：安裝後預設同時啟用 **對話流 0-Token 彩色健康條** 與 **右側邊欄完整儀表板**。
 - **3 步局部變暗聚光燈新手教學**：首次打開面板時，以局部變暗高亮引導帶你認識健康分、彩色輪次條、Smart Handoff 與設定位置；隨時可在面板右上角 `⚙ 設定` 或左側欄 **`Plugins → Context Dock`** 自由切換「雙開 / 僅對話 / 僅側邊欄」與提醒時機，也支援一鍵切換繁體中文 / 英文介面。
 - **可變色輪次熱力條（橫向 / 直向雙模式）**：每輪對話依真實健康度自動變色（🟢 綠 → 🟡 黃 → 🟠 橘 → 🔴 紅），藍色線標示自動壓縮斷層；點擊任一格即可檢視該輪增幅與呼叫的工具。
+- **自訂進度條形狀與任意指定色碼**：預設採用俐落**圓角矩形**（可切換圓角矩形 / 圓弧膠囊 / 俐落方塊 / 圓點），內建 4 組精選色盤與 5 顆獨立調色盤／`#Hex` 色碼輸入，修改即刻預覽並同步至儀表板、Turn Minimap、內聯卡片與對話流 0-Token 提醒條。
 - **一鍵 Smart Handoff（`/handoff`）**：自動提煉對話目標、近期指示、修改檔案與專案 `git status` 快照，按一下直接在同專案開啟全新 🟢 滿血對話，省下數十萬 Token！
 
 ---
