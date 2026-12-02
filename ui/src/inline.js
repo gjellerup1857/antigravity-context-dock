@@ -1,12 +1,8 @@
 /**
- * Context Dock Dedicated Compact Inline Chat Card (`/context` & `/handoff`)
+ * Context Dock Dedicated Micro Inline Chat Card (`/context` & `/handoff`)
  *
- * Purpose-built for the chat stream (NOT a copy of the full side panel):
- *  - `/context` (`health` mode): ~180px tall, zero vertical scroll, instant pulse bar,
- *    auto-fit full-width color-coded Turn Minimap (even 90+ turns visible at once),
- *    1-line interactive turn inspector, collapsible 1-line top culprit, and direct CTAs.
- *  - `/handoff` (`handoff` mode): ~310px tall, compact checkboxes, editable prompt preview,
- *    token savings pill, and 1-click fresh conversation launcher (`target: "new"`).
+ * Designed as a bounded, clean micro card (max-width: 348px for `/context`, 480px for `/handoff`)
+ * on a transparent canvas (`prefersBorder: false`), never stretching awkwardly across wide chat panes.
  */
 
 import { App } from "@modelcontextprotocol/ext-apps";
@@ -14,6 +10,7 @@ import {
   DEFAULT_UI_COLORS,
   LOGO_SVG,
   applyCustomAppearance,
+  bandAdvice,
   bandColorVar,
   bandLabel,
   copyToClipboard,
@@ -33,7 +30,7 @@ let state = {
   loading: !isMockMode,
   error: "",
   mode: "health", // "health" | "handoff"
-  selectedTurnIndex: -1,
+  selectedSegIndex: -1, // -1 = collapsed; >= 0 = inspecting bucket/turn
   culpritsExpanded: false,
   locale: "zh-TW",
   settings: {
@@ -53,13 +50,11 @@ let state = {
     customNote: "",
   },
   handoffPromptEdited: "",
-  toastMsg: "",
 };
 
 let toastTimer = null;
 
 function showToast(msg) {
-  state.toastMsg = msg;
   const existing = document.getElementById("cd-toast");
   if (existing) existing.remove();
   const div = document.createElement("div");
@@ -71,7 +66,7 @@ function showToast(msg) {
   toastTimer = setTimeout(() => {
     const el = document.getElementById("cd-toast");
     if (el) el.remove();
-  }, 2800);
+  }, 2600);
 }
 
 function applyPayload(payload, preserveMode = false) {
@@ -93,15 +88,7 @@ function applyPayload(payload, preserveMode = false) {
   state.locale = detectLocale(state.settings.locale);
   applyCustomAppearance(state.settings);
 
-  if (payload.analysis) {
-    state.analysis = payload.analysis;
-    if (
-      state.selectedTurnIndex < 0 ||
-      state.selectedTurnIndex >= (payload.analysis.turns?.length || 0)
-    ) {
-      state.selectedTurnIndex = Math.max(0, (payload.analysis.turns?.length || 1) - 1);
-    }
-  }
+  if (payload.analysis) state.analysis = payload.analysis;
   if (payload.handoff) {
     state.handoff = payload.handoff;
     state.handoffPromptEdited = payload.handoff.prompt || "";
@@ -132,163 +119,206 @@ async function rebuildHandoff() {
   }
 }
 
-function renderCompactHealth(t) {
+/**
+ * Downsample turns into 12 clean, evenly-proportioned rounded-rect segments.
+ * - <= 12 turns: each turn gets 1 segment, remaining slots stay neutral grey track.
+ * - > 12 turns: evenly bucketed into 12 segments showing worst/end health + compaction tick.
+ */
+function buildMicroSegments(turns = []) {
+  const TOTAL = 12;
+  if (!Array.isArray(turns) || turns.length === 0) {
+    return Array.from({ length: TOTAL }, () => ({ empty: true }));
+  }
+  if (turns.length <= TOTAL) {
+    const out = turns.map((turn) => ({
+      empty: false,
+      band: turn.band || "healthy",
+      compacted: Boolean(turn.hadCompactionBefore || turn.hadCompactionDuring),
+      label: `#${turn.turnIndex}`,
+      score: turn.scoreAtTurn ?? "--",
+      endTokens: turn.endTokens,
+      deltaTokens: turn.deltaTokens,
+      topTool: turn.topTool || "",
+      preview: turn.preview || "",
+    }));
+    while (out.length < TOTAL) out.push({ empty: true });
+    return out;
+  }
+
+  const buckets = [];
+  for (let i = 0; i < TOTAL; i++) {
+    const start = Math.floor((i * turns.length) / TOTAL);
+    const end = Math.max(start + 1, Math.floor(((i + 1) * turns.length) / TOTAL));
+    const slice = turns.slice(start, end);
+    const last = slice[slice.length - 1];
+    const compacted = slice.some((x) => x.hadCompactionBefore || x.hadCompactionDuring);
+    const maxDeltaTurn = slice.reduce((best, cur) =>
+      (cur.deltaTokens || 0) > (best.deltaTokens || 0) ? cur : best
+    );
+    buckets.push({
+      empty: false,
+      band: last.band || "healthy",
+      compacted,
+      label: `#${slice[0].turnIndex}–#${last.turnIndex}`,
+      score: last.scoreAtTurn ?? "--",
+      endTokens: last.endTokens,
+      deltaTokens: maxDeltaTurn.deltaTokens || 0,
+      topTool: maxDeltaTurn.topTool || last.topTool || "",
+      preview: last.preview || "",
+    });
+  }
+  return buckets;
+}
+
+function bandHeading(band, isZh) {
+  if (isZh) {
+    if (band === "rot") return "Context Rot 建議開新對話";
+    if (band === "fatigued") return "Fatigued 注意力疲勞";
+    if (band === "drifting") return "Drifting 開始膨脹";
+    return "Healthy 健康清晰";
+  }
+  if (band === "rot") return "Context Rot";
+  if (band === "fatigued") return "Fatigued";
+  if (band === "drifting") return "Drifting";
+  return "Healthy";
+}
+
+function renderMicroHealth(t) {
   const a = state.analysis || {};
   const band = a.band || "healthy";
   const isDanger = band === "rot" || band === "fatigued";
-  const turns = Array.isArray(a.turns) ? a.turns : [];
-  const activeIdx =
-    state.selectedTurnIndex >= 0 && state.selectedTurnIndex < turns.length
-      ? state.selectedTurnIndex
-      : turns.length - 1;
-  const activeTurn = turns[activeIdx] || null;
-  const culprits = Array.isArray(a.topCulprits) ? a.topCulprits.slice(0, 3) : [];
-  const top1 = culprits[0] || null;
   const isZh = state.locale === "zh-TW";
+  const segments = buildMicroSegments(a.turns || []);
+  const selectedSeg =
+    state.selectedSegIndex >= 0 &&
+    state.selectedSegIndex < segments.length &&
+    !segments[state.selectedSegIndex]?.empty
+      ? segments[state.selectedSegIndex]
+      : null;
+  const culprits = Array.isArray(a.topCulprits) ? a.topCulprits.slice(0, 3) : [];
 
-  const metricsLine = isZh
-    ? `${fmtTok(a.totalCtxTokens)} / ${fmtTok(a.contextWindowTokens || 1000000)} · ${a.userTurns || 0} 輪 · ${a.compactions || 0} 壓縮 · ${a.cacheHitRate || 0}% 快取`
-    : `${fmtTok(a.totalCtxTokens)} / ${fmtTok(a.contextWindowTokens || 1000000)} · ${a.userTurns || 0} turns · ${a.compactions || 0} compact · ${a.cacheHitRate || 0}% cache`;
-
-  const stripHtml =
-    turns.length > 0
-      ? turns
-          .map((turn, idx) => {
-            const before = turn.hadCompactionBefore
-              ? `<span class="inline-comp-line" title="${escapeHtml(t("legendCompaction"))}"></span>`
-              : "";
-            const during = turn.hadCompactionDuring
-              ? `<span class="inline-comp-line" title="${escapeHtml(t("legendCompaction"))}"></span>`
-              : "";
-            return `${before}<button type="button" class="inline-seg ${idx === activeIdx ? "selected" : ""}" style="background:${bandColorVar(turn.band)}" data-action="select-turn" data-idx="${idx}" title="#${turn.turnIndex} · ${fmtTok(turn.endTokens)} tok (+${fmtTok(turn.deltaTokens)})"></button>${during}`;
-          })
-          .join("")
-      : `<span class="card-subtitle">${escapeHtml(t("noTurnsYet"))}</span>`;
-
-  const turnLineHtml = activeTurn
-    ? `
-      <div class="inline-turn-bar">
-        <div class="inline-turn-bar-text" title="${escapeHtml(activeTurn.preview || "")}">
-          <strong>#${activeTurn.turnIndex}</strong> (${activeTurn.scoreAtTurn ?? "--"}/100) · ${escapeHtml(activeTurn.preview || "")}
-        </div>
-        <div class="inline-turn-bar-stats">
-          ${fmtTok(activeTurn.endTokens)} (+${fmtTok(activeTurn.deltaTokens)})${activeTurn.topTool ? ` · ${escapeHtml(activeTurn.topTool)}` : ""}
-        </div>
-      </div>
-    `
-    : "";
-
-  const footerHtml = top1
-    ? `
-      <div class="inline-footer-row">
-        <div class="inline-turn-bar-text">
-          <strong>⚡ ${isZh ? "最大膨脹" : "Top Spike"}:</strong>
-          <code>#${top1.turnIndex} ${escapeHtml(top1.toolName || "step")}</code>
-          <span class="culprit-delta" style="padding:1px 5px;font-size:11px;">+${fmtTok(top1.deltaTokens)}</span>
-          ${top1.targetHint ? `<span style="margin-left:4px;opacity:0.85;">${escapeHtml(top1.targetHint)}</span>` : ""}
-        </div>
-        ${
-          culprits.length > 1
-            ? `<button type="button" class="inline-culprit-toggle" data-action="toggle-culprits">
-                ${state.culpritsExpanded ? (isZh ? "收合 ▴" : "Hide ▴") : (isZh ? `Top ${culprits.length} ▾` : `Top ${culprits.length} ▾`)}
-              </button>`
-            : ""
-        }
-      </div>
-      ${
-        state.culpritsExpanded && culprits.length > 1
-          ? `
-            <div class="inline-culprit-drawer">
-              ${culprits
-                .map(
-                  (c) => `
-                  <div class="inline-culprit-mini">
-                    <span class="inline-culprit-mini-main" title="${escapeHtml(c.targetHint || "")}">
-                      #${c.turnIndex} ${escapeHtml(c.toolName || "step")}${c.targetHint ? ` — ${escapeHtml(c.targetHint)}` : ""}
-                    </span>
-                    <span class="culprit-delta" style="padding:1px 5px;font-size:11px;">+${fmtTok(c.deltaTokens)}</span>
-                  </div>
-                `
-                )
-                .join("")}
-            </div>
-          `
-          : ""
+  const segHtml = segments
+    .map((seg, idx) => {
+      if (seg.empty) {
+        return `<span class="micro-seg empty"></span>`;
       }
+      const tick = seg.compacted
+        ? `<span class="micro-comp-tick" title="${escapeHtml(t("legendCompaction"))}"></span>`
+        : "";
+      return `<button type="button" class="micro-seg ${state.selectedSegIndex === idx ? "selected" : ""}" style="background:${bandColorVar(seg.band)}" data-action="toggle-seg" data-idx="${idx}" title="${escapeHtml(seg.label)} · ${fmtTok(seg.endTokens)} tok"></button>${tick}`;
+    })
+    .join("");
+
+  const metricsText = isZh
+    ? `上下文 ${fmtTok(a.totalCtxTokens)} tok · ${a.userTurns || 0} 輪 · ${a.compactions || 0} 次壓縮`
+    : `Context ${fmtTok(a.totalCtxTokens)} tok · ${a.userTurns || 0} turns · ${a.compactions || 0} compactions`;
+
+  const detailHtml = selectedSeg
+    ? `
+      <div class="micro-turn-detail">
+        <div style="display:flex;justify-content:space-between;gap:6px;font-weight:700;color:var(--cd-text);">
+          <span>${escapeHtml(selectedSeg.label)} · ${selectedSeg.score}/100</span>
+          <span style="font-family:var(--cd-mono);font-weight:600;">${fmtTok(selectedSeg.endTokens)} (+${fmtTok(selectedSeg.deltaTokens)})</span>
+        </div>
+        <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+          ${selectedSeg.topTool ? `<code>${escapeHtml(selectedSeg.topTool)}</code> · ` : ""}${escapeHtml(selectedSeg.preview)}
+        </div>
+      </div>
     `
     : "";
+
+  const culpritsHtml =
+    state.culpritsExpanded && culprits.length > 0
+      ? `
+        <div class="micro-culprits">
+          ${culprits
+            .map(
+              (c) => `
+              <div class="micro-culprit-row">
+                <span class="micro-culprit-text" title="${escapeHtml(c.targetHint || "")}">
+                  #${c.turnIndex} ${escapeHtml(c.toolName || "step")}${c.targetHint ? ` · ${escapeHtml(c.targetHint)}` : ""}
+                </span>
+                <span class="culprit-delta" style="padding:1px 5px;font-size:10.5px;">+${fmtTok(c.deltaTokens)}</span>
+              </div>
+            `
+            )
+            .join("")}
+        </div>
+      `
+      : "";
 
   return `
-    <div class="inline-head">
-      <div class="inline-head-left">
-        <div class="inline-score-badge band-${escapeHtml(band)}">
-          <span>${a.score ?? 100}</span><small>/100</small>
+    <div class="inline-micro-card card-band-${escapeHtml(band)}">
+      <div class="micro-top">
+        <div class="micro-status-title" style="color:${bandColorVar(band)}">
+          <span class="status-dot dot-${escapeHtml(band)}"></span>
+          <span>${escapeHtml(bandHeading(band, isZh))}</span>
         </div>
-        <div class="inline-summary-col">
-          <div class="inline-status-row">
-            <span class="band-badge band-${escapeHtml(band)}" style="padding:2px 8px;font-size:11px;">
-              <span class="status-dot dot-${escapeHtml(band)}"></span>
-              ${escapeHtml(bandLabel(band, t))}
-            </span>
-            <span class="inline-brand-tag">${LOGO_SVG} Context Dock</span>
-          </div>
-          <div class="inline-metrics">${escapeHtml(metricsLine)}</div>
+        <div class="micro-score-wrap">
+          <span class="micro-score" style="color:${bandColorVar(band)}">${a.score ?? 100}</span>
+          <button type="button" class="micro-icon-btn" data-action="toggle-lang" title="Switch language">${escapeHtml(t("langToggle"))}</button>
+          <button type="button" class="micro-icon-btn" data-action="refresh" title="${escapeHtml(t("refresh"))}">↻</button>
         </div>
       </div>
-      <div class="inline-head-actions">
-        <button type="button" class="btn btn-sm ${isDanger ? "btn-danger-cta" : "btn-primary"}" data-action="switch-mode" data-mode="handoff">
-          ${escapeHtml(t("btnHandoffShort"))}
-        </button>
-        <button type="button" class="btn btn-sm" data-action="copy-compact" title="${escapeHtml(state.compactCommand || "/compact")}">✂️ /compact</button>
-        <button type="button" class="btn btn-ghost btn-sm" data-action="toggle-lang">${escapeHtml(t("langToggle"))}</button>
-        <button type="button" class="btn btn-ghost btn-sm" data-action="refresh" title="${escapeHtml(t("refresh"))}">↻</button>
-      </div>
-    </div>
 
-    <div class="inline-strip-wrap">
-      <div class="inline-strip-meta">
-        <span>${isZh ? `輪次健康條（${turns.length} 輪 · 點選色塊檢視）` : `Turn Minimap (${turns.length} turns · click any bar)`}</span>
-        <span style="display:inline-flex;align-items:center;gap:4px;">
-          <span class="legend-line"></span>${isZh ? "藍線＝自動壓縮" : "Blue = Compaction"}
-        </span>
-      </div>
-      <div class="inline-strip">${stripHtml}</div>
-      ${turnLineHtml}
-    </div>
+      <div class="micro-segments">${segHtml}</div>
 
-    ${footerHtml}
+      <div class="micro-metrics">${escapeHtml(metricsText)}</div>
+      <div class="micro-advice">${escapeHtml(bandAdvice(band, t))}</div>
+
+      ${detailHtml}
+
+      <div class="micro-action-strip">
+        <div class="micro-action-left">
+          <button type="button" class="micro-btn ${isDanger ? "micro-btn-danger" : "micro-btn-cta"}" data-action="switch-mode" data-mode="handoff">
+            🚀 Smart Handoff
+          </button>
+        </div>
+        <div class="micro-action-right">
+          <button type="button" class="micro-btn" data-action="copy-compact" title="${escapeHtml(state.compactCommand || "/compact")}">✂️ /compact</button>
+          ${
+            culprits.length > 0
+              ? `<button type="button" class="micro-btn" data-action="toggle-culprits">⚡ ${state.culpritsExpanded ? "▴" : "▾"}</button>`
+              : ""
+          }
+        </div>
+      </div>
+
+      ${culpritsHtml}
+    </div>
   `;
 }
 
-function renderCompactHandoff(t) {
+function renderMicroHandoff(t) {
   const h = state.handoff || { prompt: "", estimatedPromptTokens: 0, estimatedSavedTokens: 0 };
   const isZh = state.locale === "zh-TW";
   return `
-    <div class="inline-head">
-      <div class="inline-head-left" style="gap:7px;">
-        <span class="inline-brand-tag" style="color:var(--cd-text);font-size:13px;">${LOGO_SVG} Smart Handoff</span>
-        <span class="saving-pill">${escapeHtml(t("handoffSaving", { saved: fmtTok(h.estimatedSavedTokens) }))}</span>
-        <span class="card-subtitle">(${escapeHtml(t("handoffPromptSize", { size: fmtTok(h.estimatedPromptTokens) }))})</span>
+    <div class="inline-handoff-card">
+      <div class="micro-top">
+        <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+          <span style="display:inline-flex;align-items:center;gap:5px;font-weight:800;font-size:13px;">${LOGO_SVG} Smart Handoff</span>
+          <span class="saving-pill" style="font-size:10.5px;">${escapeHtml(t("handoffSaving", { saved: fmtTok(h.estimatedSavedTokens) }))}</span>
+        </div>
+        <div class="micro-score-wrap">
+          <button type="button" class="micro-btn" data-action="switch-mode" data-mode="health">${isZh ? "← 狀態卡" : "← Status"}</button>
+          <button type="button" class="micro-icon-btn" data-action="toggle-lang">${escapeHtml(t("langToggle"))}</button>
+        </div>
       </div>
-      <div class="inline-head-actions">
-        <button type="button" class="btn btn-sm" data-action="switch-mode" data-mode="health">${isZh ? "← 健康條" : "← Health"}</button>
-        <button type="button" class="btn btn-ghost btn-sm" data-action="toggle-lang">${escapeHtml(t("langToggle"))}</button>
+
+      <div class="inline-handoff-chips">
+        <label class="check-label"><input type="checkbox" data-handoff-opt="includeGoal" ${state.handoffOpts.includeGoal ? "checked" : ""}/> ${escapeHtml(t("optGoal"))}</label>
+        <label class="check-label"><input type="checkbox" data-handoff-opt="includeRecentRequests" ${state.handoffOpts.includeRecentRequests ? "checked" : ""}/> ${escapeHtml(t("optRecent"))}</label>
+        <label class="check-label"><input type="checkbox" data-handoff-opt="includeFiles" ${state.handoffOpts.includeFiles ? "checked" : ""}/> ${escapeHtml(t("optFiles"))}</label>
+        <label class="check-label"><input type="checkbox" data-handoff-opt="includeGit" ${state.handoffOpts.includeGit ? "checked" : ""}/> ${escapeHtml(t("optGit"))}</label>
+        <label class="check-label"><input type="checkbox" data-handoff-opt="includeTranscriptRef" ${state.handoffOpts.includeTranscriptRef ? "checked" : ""}/> ${escapeHtml(t("optRef"))}</label>
       </div>
-    </div>
 
-    <div class="inline-handoff-chips">
-      <label class="check-label"><input type="checkbox" data-handoff-opt="includeGoal" ${state.handoffOpts.includeGoal ? "checked" : ""}/> ${escapeHtml(t("optGoal"))}</label>
-      <label class="check-label"><input type="checkbox" data-handoff-opt="includeRecentRequests" ${state.handoffOpts.includeRecentRequests ? "checked" : ""}/> ${escapeHtml(t("optRecent"))}</label>
-      <label class="check-label"><input type="checkbox" data-handoff-opt="includeFiles" ${state.handoffOpts.includeFiles ? "checked" : ""}/> ${escapeHtml(t("optFiles"))}</label>
-      <label class="check-label"><input type="checkbox" data-handoff-opt="includeGit" ${state.handoffOpts.includeGit ? "checked" : ""}/> ${escapeHtml(t("optGit"))}</label>
-      <label class="check-label"><input type="checkbox" data-handoff-opt="includeTranscriptRef" ${state.handoffOpts.includeTranscriptRef ? "checked" : ""}/> ${escapeHtml(t("optRef"))}</label>
-    </div>
+      <textarea class="textarea inline-textarea" id="handoff-prompt-box">${escapeHtml(state.handoffPromptEdited || h.prompt)}</textarea>
 
-    <textarea class="textarea inline-textarea" id="handoff-prompt-box">${escapeHtml(state.handoffPromptEdited || h.prompt)}</textarea>
-
-    <div class="action-bar">
-      <button type="button" class="btn btn-primary btn-grow" data-action="launch-handoff">${escapeHtml(t("btnLaunchNew"))}</button>
-      <button type="button" class="btn" data-action="copy-handoff">${escapeHtml(t("btnCopyHandoff"))}</button>
+      <div class="action-bar">
+        <button type="button" class="btn btn-primary btn-sm btn-grow" data-action="launch-handoff">${escapeHtml(t("btnLaunchNew"))}</button>
+        <button type="button" class="btn btn-sm" data-action="copy-handoff">${escapeHtml(t("btnCopyHandoff"))}</button>
+      </div>
     </div>
   `;
 }
@@ -296,20 +326,20 @@ function renderCompactHandoff(t) {
 function render() {
   const t = createTranslator(state.locale);
   if (state.loading) {
-    rootEl.innerHTML = `<div class="loading-state" style="padding:14px;">Analyzing context...</div>`;
+    rootEl.innerHTML = `<div class="inline-canvas"><div class="inline-micro-card"><div class="micro-advice">Analyzing context...</div></div></div>`;
     return;
   }
 
   let bodyHtml = "";
   if (state.error) {
-    bodyHtml = `<div class="inline-footer-row">${escapeHtml(t("errorPrefix"))}${escapeHtml(state.error)}</div>`;
+    bodyHtml = `<div class="inline-micro-card"><div class="micro-advice">${escapeHtml(t("errorPrefix"))}${escapeHtml(state.error)}</div></div>`;
   } else if (state.mode === "handoff") {
-    bodyHtml = renderCompactHandoff(t);
+    bodyHtml = renderMicroHandoff(t);
   } else {
-    bodyHtml = renderCompactHealth(t);
+    bodyHtml = renderMicroHealth(t);
   }
 
-  rootEl.innerHTML = `<div class="inline-shell">${bodyHtml}</div>`;
+  rootEl.innerHTML = `<div class="inline-canvas">${bodyHtml}</div>`;
 }
 
 rootEl.addEventListener("click", async (e) => {
@@ -320,6 +350,10 @@ rootEl.addEventListener("click", async (e) => {
 
   if (action === "switch-mode") {
     state.mode = el.getAttribute("data-mode") || "health";
+    render();
+  } else if (action === "toggle-seg") {
+    const idx = Number(el.getAttribute("data-idx"));
+    state.selectedSegIndex = state.selectedSegIndex === idx ? -1 : idx;
     render();
   } else if (action === "toggle-culprits") {
     state.culpritsExpanded = !state.culpritsExpanded;
@@ -335,9 +369,6 @@ rootEl.addEventListener("click", async (e) => {
     });
     if (payload) applyPayload(payload, true);
     showToast(t("toastRefreshed"));
-  } else if (action === "select-turn") {
-    state.selectedTurnIndex = Number(el.getAttribute("data-idx"));
-    render();
   } else if (action === "launch-handoff") {
     const ta = document.getElementById("handoff-prompt-box");
     const text = ta ? ta.value : state.handoffPromptEdited;
@@ -379,7 +410,7 @@ async function init() {
     return;
   }
 
-  app = new App({ name: "Context Dock Inline", version: "1.2.0" });
+  app = new App({ name: "Context Dock Inline", version: "1.2.1" });
   app.ontoolresult = (result) => {
     if (result?.structuredContent) {
       applyPayload(result.structuredContent, false);

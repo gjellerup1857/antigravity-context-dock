@@ -86,7 +86,7 @@ async function main() {
   const manager = new ContextDockManager({ dataDir });
 
   const server = new McpServer(
-    { name: "context-dock", version: "1.2.0" },
+    { name: "context-dock", version: "1.2.1" },
     { capabilities: { resources: {}, tools: {} } }
   );
 
@@ -179,7 +179,7 @@ async function main() {
           uri: INLINE_URI,
           mimeType: RESOURCE_MIME_TYPE,
           text: loadBundledHtml("inline.html", "CONTEXT_DOCK_INLINE_HTML"),
-          _meta: { ui: { prefersBorder: true } },
+          _meta: { ui: { prefersBorder: false } },
         },
       ],
     })
