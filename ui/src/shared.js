@@ -28,9 +28,13 @@ export const ICONS = Object.freeze({
   compact: svgWrap('<path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/>', 14),
   spike: svgWrap('<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>', 14),
   copy: svgWrap('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>', 14),
-  refresh: svgWrap('<path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/>', 14),
+  refresh: svgWrap('<path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/>', 16),
+  gear: svgWrap('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>', 16),
+  close: svgWrap('<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>', 16),
+  info: svgWrap('<circle cx="12" cy="12" r="9.5"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8.2" x2="12.01" y2="8.2"/>', 16),
   sliders: svgWrap('<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/><line x1="18" y1="16" x2="22" y2="16"/>', 14),
-  compass: svgWrap('<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>', 14),
+  compass: svgWrap('<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>', 15),
+  globe: svgWrap('<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>', 15),
   arrowLeft: svgWrap('<line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>', 14),
   chevronDown: svgWrap('<polyline points="6 9 12 15 18 9"/>', 14),
   chevronUp: svgWrap('<polyline points="18 15 12 9 6 15"/>', 14),
@@ -60,6 +64,16 @@ export const I18N = {
     kpiTurns: "對話輪次",
     kpiCompactions: "自動壓縮",
     kpiCache: "快取命中",
+    tipKpiTokens: "目前模型單輪實際讀入的總 Token 數（輸入＋快取）。越高越容易稀釋模型注意力並增加成本。",
+    tipKpiTurns: "本場對話累計的使用者提問輪數。輪次越長，早期設定與約束越容易被後續內容沖淡。",
+    tipKpiCompactions: "對話觸及視窗上限時自動壓縮摘要的次數。經歷多次壓縮後，細節遺失與跑題風險會顯著升高。",
+    tipKpiCache: "本次推論重複利用 Prompt Cache 的比例。數值越高代表回應速度越快且 Token 成本越省。",
+    dismissNotice: "關閉此提示",
+    settingsLangTitle: "介面語言",
+    settingsLangSub: "可跟隨系統語系或手動固定顯示語言",
+    langAuto: "跟隨系統",
+    langZhTw: "繁體中文",
+    langEn: "English",
     waterlineLabel: "視窗使用率",
     peakLabel: "峰值",
     penToken: "水位",
@@ -169,8 +183,8 @@ export const I18N = {
     tour1Body: "即時解析本機對話日誌並計算 0–100 健康分數。藍色豎線標記自動壓縮斷層，點選任一色塊即可追蹤膨脹來源。",
     tour2Title: "過載時一鍵 Smart Handoff 開新對話",
     tour2Body: "進入疲勞或過載階段時，自動提煉目標、修改檔案與 Git 快照，一鍵在同專案啟動全新對話，大幅節省 Token。",
-    tour3Title: "自由切換顯示位置與配色樣式",
-    tour3Body: "預設已同時開啟對話提醒與右側邊欄。隨時透過右上角「設定」或左側欄 Plugins → Context Dock 調整顯示與配色。",
+    tour3Title: "自由切換顯示位置、語言與配色樣式",
+    tour3Body: "預設已同時開啟對話提醒與右側邊欄。隨時點選右上角齒輪圖示進入設定，即可切換介面語言、顯示模式、配色樣式或重播導覽。",
     tourPrev: "上一步",
     tourNext: "下一步",
     tourFinish: "開始使用",
@@ -203,6 +217,16 @@ export const I18N = {
     kpiTurns: "Turns",
     kpiCompactions: "Compacts",
     kpiCache: "Cache Hit",
+    tipKpiTokens: "Total tokens loaded into the model this turn (input + cache). Higher levels dilute focus and increase cost.",
+    tipKpiTurns: "Cumulative user prompts in this conversation. Longer threads gradually weaken adherence to earlier rules.",
+    tipKpiCompactions: "Number of automatic context compactions triggered. Repeated compactions increase detail loss and drift risk.",
+    tipKpiCache: "Percentage of context served from Prompt Cache. Higher hit rates mean faster latency and lower token spend.",
+    dismissNotice: "Dismiss notice",
+    settingsLangTitle: "Display Language",
+    settingsLangSub: "Follow system language automatically or pin your preferred locale",
+    langAuto: "Auto (System)",
+    langZhTw: "繁體中文",
+    langEn: "English",
     waterlineLabel: "Window Usage",
     peakLabel: "Peak",
     penToken: "Waterline",
@@ -312,8 +336,8 @@ export const I18N = {
     tour1Body: "Scores real transcript health from 0 to 100 and colors each turn. Blue dividers mark auto-compactions; click any block to inspect token spikes.",
     tour2Title: "One-Click Smart Handoff",
     tour2Body: "When context gets heavy or compacts repeatedly, distill goals, modified files, and git status into a fresh conversation in one click.",
-    tour3Title: "Customize Display Surfaces & Palette",
-    tour3Body: "Both chat alerts and the side panel are active by default. Open Settings here or visit Plugins → Context Dock anytime to customize modes and colors.",
+    tour3Title: "Customize Display, Language & Palette",
+    tour3Body: "Both chat alerts and the side panel are active by default. Click the top-right gear icon anytime to adjust language, display modes, colors, or replay this guide.",
     tourPrev: "Back",
     tourNext: "Next",
     tourFinish: "Get Started",
@@ -455,18 +479,24 @@ export function renderHealthHero(analysis, t) {
   const displayTitle = a.officialTitle || a.title || "";
   const shiftedFocus =
     a.currentFocus?.topicShifted && a.currentFocus?.objective ? a.currentFocus.objective : "";
-  const primaryProject = a.projectName || "";
-  const subModuleName = a.currentFocus?.activeProjectName || "";
-  const projectTag =
-    primaryProject && subModuleName && subModuleName.toLowerCase() !== primaryProject.toLowerCase()
-      ? `${primaryProject} / ${subModuleName}`
-      : primaryProject || subModuleName;
+  const projectTag = a.projectName || "";
 
   const penChip = (label, val) => {
     const n = Number(val) || 0;
     const tone = n >= 24 ? "chip-sev-high" : n >= 12 ? "chip-sev-med" : "";
     return `<span class="chip ${tone}"><span class="chip-lbl">${escapeHtml(label)}</span><strong class="chip-val">-${n}</strong></span>`;
   };
+
+  const kpiCard = (val, label, tipText, alignClass) => `
+    <div class="kpi-box">
+      <button type="button" class="kpi-tip-trigger ${alignClass}" aria-label="${escapeHtml(label)}: ${escapeHtml(tipText)}">
+        ${ICONS.info}
+        <span class="kpi-tooltip" role="tooltip">${escapeHtml(tipText)}</span>
+      </button>
+      <div class="kpi-val">${val}</div>
+      <div class="kpi-lbl">${escapeHtml(label)}</div>
+    </div>
+  `;
 
   return `
     <div class="hero-grid">
@@ -486,22 +516,10 @@ export function renderHealthHero(analysis, t) {
         ${shiftedFocus ? `<div class="session-focus-note" title="${escapeHtml(shiftedFocus)}"><strong>${escapeHtml(t("ctxCurrentFocusLabel"))}</strong>${escapeHtml(shiftedFocus)}</div>` : ""}
         <div class="advice-text">${escapeHtml(bandAdvice(band, t))}</div>
         <div class="kpi-strip">
-          <div class="kpi-box">
-            <div class="kpi-val">${fmtTok(a.totalCtxTokens)}</div>
-            <div class="kpi-lbl">${escapeHtml(t("kpiTokens"))}</div>
-          </div>
-          <div class="kpi-box">
-            <div class="kpi-val">${a.userTurns || 0}</div>
-            <div class="kpi-lbl">${escapeHtml(t("kpiTurns"))}</div>
-          </div>
-          <div class="kpi-box">
-            <div class="kpi-val">${a.compactions || 0}</div>
-            <div class="kpi-lbl">${escapeHtml(t("kpiCompactions"))}</div>
-          </div>
-          <div class="kpi-box">
-            <div class="kpi-val">${a.cacheHitRate || 0}%</div>
-            <div class="kpi-lbl">${escapeHtml(t("kpiCache"))}</div>
-          </div>
+          ${kpiCard(fmtTok(a.totalCtxTokens), t("kpiTokens"), t("tipKpiTokens"), "tip-align-left")}
+          ${kpiCard(String(a.userTurns || 0), t("kpiTurns"), t("tipKpiTurns"), "tip-align-right")}
+          ${kpiCard(String(a.compactions || 0), t("kpiCompactions"), t("tipKpiCompactions"), "tip-align-mid")}
+          ${kpiCard(`${a.cacheHitRate || 0}%`, t("kpiCache"), t("tipKpiCache"), "tip-align-right")}
         </div>
       </div>
     </div>

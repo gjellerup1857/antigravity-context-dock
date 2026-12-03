@@ -944,3 +944,47 @@ test("15. Bundled dist/server.mjs serves official title, project identity & acti
     proc.kill();
   }
 });
+
+test("16. Panel UX contract: icon-only topbar (16px+), dismissible notice, KPI tooltips, pure project tag & first-run tour", () => {
+  const panelSrc = fs.readFileSync(path.join(ROOT, "ui", "src", "panel.js"), "utf8");
+  const sharedSrc = fs.readFileSync(path.join(ROOT, "ui", "src", "shared.js"), "utf8");
+
+  // 1. Default first-run onboarding is enabled
+  assert.equal(DEFAULT_SETTINGS.onboardingCompleted, false);
+
+  // 2. Dismissible chat_only notice with close X icon (no restore-both button)
+  assert.match(panelSrc, /chatOnlyBannerDismissed/);
+  assert.match(panelSrc, /data-action="dismiss-chat-only-banner"/);
+  assert.doesNotMatch(panelSrc, /data-action="restore-both"/);
+
+  // 3. Topbar has icon-only refresh (left) and gear settings (right, tour step-3), no tabbar settings tab
+  const actionsMatch = panelSrc.match(/<div class="topbar-actions">([\s\S]*?)<\/div>/);
+  assert.ok(actionsMatch, "topbar-actions container must exist");
+  const actionsHtml = actionsMatch[1];
+  const refreshPos = actionsHtml.indexOf('data-action="refresh"');
+  const settingsPos = actionsHtml.indexOf('data-action="toggle-settings"');
+  assert.ok(refreshPos >= 0 && settingsPos > refreshPos, "refresh icon must sit to the left of gear icon");
+  assert.match(actionsHtml, /data-tour="step-3"/);
+  assert.doesNotMatch(actionsHtml, /<span>/);
+  assert.doesNotMatch(panelSrc, /data-tab="settings"/);
+
+  // 4. Refresh, gear, close, and info SVG icons are at least 16x16px
+  for (const iconKey of ["refresh", "gear", "close", "info"]) {
+    const m = sharedSrc.match(new RegExp(`${iconKey}:\\s*svgWrap\\([^)]+,\\s*(\\d+)\\)`));
+    assert.ok(m, `ICONS.${iconKey} must be defined`);
+    assert.ok(Number(m[1]) >= 16, `ICONS.${iconKey} must be >= 16px, got ${m[1]}px`);
+  }
+
+  // 5. Language selector & tour replay live inside Settings
+  assert.match(panelSrc, /data-action="set-locale"/);
+  assert.match(panelSrc, /data-action="replay-tour"/);
+
+  // 6. All 4 KPI cards render hover tooltip triggers & tooltips, and project tag never concatenates subfolder
+  assert.match(sharedSrc, /kpi-tip-trigger/);
+  assert.match(sharedSrc, /role="tooltip"/);
+  assert.match(sharedSrc, /tipKpiTokens/);
+  assert.match(sharedSrc, /tipKpiTurns/);
+  assert.match(sharedSrc, /tipKpiCompactions/);
+  assert.match(sharedSrc, /tipKpiCache/);
+  assert.doesNotMatch(sharedSrc, /primaryProject\} \/ \$\{subModuleName/);
+});

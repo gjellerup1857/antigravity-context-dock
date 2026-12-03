@@ -74,6 +74,7 @@ let state = {
   handoffPromptEdited: "",
   tourActive: false,
   tourStep: 0, // 0, 1, 2
+  chatOnlyBannerDismissed: false,
   toastMsg: "",
 };
 
@@ -281,11 +282,13 @@ function renderHealthTab(t) {
 
   return `
     ${
-      state.settings.displayMode === "chat_only"
+      state.settings.displayMode === "chat_only" && !state.chatOnlyBannerDismissed
         ? `
         <div class="notice-banner">
-          <span>${escapeHtml(t("chatOnlyBanner"))}</span>
-          <button class="btn btn-sm btn-primary" data-action="restore-both">${escapeHtml(t("btnRestoreBoth"))}</button>
+          <span class="notice-banner-text">${escapeHtml(t("chatOnlyBanner"))}</span>
+          <button type="button" class="notice-close-btn" data-action="dismiss-chat-only-banner" title="${escapeHtml(t("dismissNotice"))}" aria-label="${escapeHtml(t("dismissNotice"))}">
+            ${ICONS.close}
+          </button>
         </div>
       `
         : ""
@@ -555,7 +558,34 @@ function renderSettingsTab(t) {
     { key: "compaction", label: t("colCompaction"), dotClass: "dot-compaction" },
   ];
 
+  const langs = [
+    { id: "auto", label: t("langAuto") },
+    { id: "zh-TW", label: t("langZhTw") },
+    { id: "en", label: t("langEn") },
+  ];
+
   return `
+    <div class="card settings-group">
+      <div>
+        <div class="card-title">${ICONS.globe}<span>${escapeHtml(t("settingsLangTitle"))}</span></div>
+        <div class="card-subtitle">${escapeHtml(t("settingsLangSub"))}</div>
+      </div>
+      <div class="lang-cards">
+        ${langs
+          .map(
+            (lg) => `
+            <button type="button" class="radio-card lang-card ${s.locale === lg.id ? "selected" : ""}" data-action="set-locale" data-val="${lg.id}">
+              <div class="radio-card-title">
+                <span>${escapeHtml(lg.label)}</span>
+                <span class="radio-indicator" aria-hidden="true"></span>
+              </div>
+            </button>
+          `
+          )
+          .join("")}
+      </div>
+    </div>
+
     <div class="card settings-group">
       <div>
         <div class="card-title">${escapeHtml(t("settingsDisplayTitle"))}</div>
@@ -853,13 +883,6 @@ function render() {
     bodyHtml = renderHealthTab(t);
   }
 
-  const modeDot =
-    state.settings.displayMode === "both"
-      ? "Both"
-      : state.settings.displayMode === "chat_only"
-        ? "Chat"
-        : "Sidebar";
-
   const interactiveCount = (state.sessions || []).filter((s) => !s.isBackground).length;
 
   rootEl.innerHTML = `
@@ -870,9 +893,8 @@ function render() {
           <span>${escapeHtml(t("appName"))}</span>
         </div>
         <div class="topbar-actions">
-          <button type="button" class="btn btn-ghost btn-sm" data-action="replay-tour" title="${escapeHtml(t("btnReplayTour"))}">${ICONS.compass}<span>${escapeHtml(t("replayTourShort"))}</span></button>
-          <button type="button" class="btn btn-ghost btn-sm" data-action="toggle-lang">${escapeHtml(t("langToggle"))}</button>
-          <button type="button" class="btn btn-sm" data-action="refresh">${ICONS.refresh}<span>${escapeHtml(t("refresh"))}</span></button>
+          <button type="button" class="icon-btn" data-action="refresh" title="${escapeHtml(t("refresh"))}" aria-label="${escapeHtml(t("refresh"))}">${ICONS.refresh}</button>
+          <button type="button" class="icon-btn ${state.tab === "settings" ? "active" : ""}" data-action="toggle-settings" data-tour="step-3" title="${escapeHtml(t("tabSettings"))}" aria-label="${escapeHtml(t("tabSettings"))}">${ICONS.gear}</button>
         </div>
       </header>
       <nav class="tabbar">
@@ -885,11 +907,6 @@ function render() {
           ${ICONS.layers}
           <span>${escapeHtml(t("tabSessions"))}</span>
           <span class="tab-pill">${interactiveCount}</span>
-        </button>
-        <button type="button" class="tab-btn ${state.tab === "settings" ? "active" : ""}" data-action="switch-tab" data-tab="settings" data-tour="step-3">
-          ${ICONS.sliders}
-          <span>${escapeHtml(t("tabSettings"))}</span>
-          <span class="tab-pill">${escapeHtml(modeDot)}</span>
         </button>
       </nav>
       ${state.tab === "health" && !state.error ? renderContextBar(t) : ""}
@@ -915,10 +932,19 @@ rootEl.addEventListener("click", async (e) => {
     state.showHandoffView = false;
     state.tourActive = false;
     render();
-  } else if (action === "toggle-lang") {
-    const nextLocale = state.locale === "zh-TW" ? "en" : "zh-TW";
-    state.locale = nextLocale;
-    await updateSettings({ locale: nextLocale }, true);
+  } else if (action === "toggle-settings") {
+    state.tab = state.tab === "settings" ? "health" : "settings";
+    state.showHandoffView = false;
+    state.tourActive = false;
+    render();
+  } else if (action === "set-locale") {
+    const nextLocale = el.getAttribute("data-val") || "auto";
+    state.settings.locale = nextLocale;
+    state.locale = detectLocale(nextLocale);
+    await updateSettings({ locale: nextLocale });
+  } else if (action === "dismiss-chat-only-banner") {
+    state.chatOnlyBannerDismissed = true;
+    render();
   } else if (action === "refresh") {
     await refreshState();
     showToast(t("toastRefreshed"));
@@ -977,8 +1003,6 @@ rootEl.addEventListener("click", async (e) => {
     const presetId = el.getAttribute("data-preset");
     const preset = UI_COLOR_PRESETS.find((p) => p.id === presetId);
     if (preset) await updateSettings({ colors: { ...preset.colors } });
-  } else if (action === "restore-both") {
-    await updateSettings({ displayMode: "both" });
   } else if (action === "save-thresholds") {
     const warnTokens = Number(document.getElementById("inp-warn")?.value);
     const orangeTokens = Number(document.getElementById("inp-orange")?.value);
@@ -1088,7 +1112,7 @@ async function init() {
     return;
   }
 
-  app = new App({ name: "Context Dock", version: "1.4.0" });
+  app = new App({ name: "Context Dock", version: "1.4.1" });
   app.ontoolresult = (result) => {
     if (result?.structuredContent) {
       applyPayload(result.structuredContent, false);
