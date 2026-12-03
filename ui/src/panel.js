@@ -40,6 +40,11 @@ let state = {
   showHandoffView: false,
   selectedTurnIndex: -1,
   selectedConversationId: "",
+  activeConversationId: "",
+  pinnedByUser: false,
+  currentProject: null,
+  sessionProjectFilter: "all", // "all" | "current"
+  showBackgroundSessions: false,
   locale: "zh-TW",
   settings: {
     displayMode: "both",
@@ -114,14 +119,27 @@ function applyPayload(payload, preserveTab = false) {
   state.locale = detectLocale(state.settings.locale);
   applyCustomAppearance(state.settings);
   if (payload.analysis) {
+    const prevCid = state.analysis?.conversationId || "";
     state.analysis = payload.analysis;
     state.selectedConversationId = payload.analysis.conversationId || state.selectedConversationId;
     if (
+      prevCid !== state.selectedConversationId ||
       state.selectedTurnIndex < 0 ||
       state.selectedTurnIndex >= (payload.analysis.turns?.length || 0)
     ) {
       state.selectedTurnIndex = Math.max(0, (payload.analysis.turns?.length || 1) - 1);
     }
+  }
+  if (typeof payload.activeConversationId === "string") {
+    state.activeConversationId = payload.activeConversationId;
+  } else if (payload.analysis?.conversationId && !state.activeConversationId) {
+    state.activeConversationId = payload.analysis.conversationId;
+  }
+  if (payload.currentProject !== undefined) {
+    state.currentProject = payload.currentProject;
+  }
+  if (!preserveTab) {
+    state.pinnedByUser = Boolean(payload.isManualSelection);
   }
   if (payload.handoff) {
     state.handoff = payload.handoff;
@@ -144,6 +162,11 @@ function applyPayload(payload, preserveTab = false) {
     state.tourStep = 0;
   }
   render();
+  if (!preserveTab) {
+    try {
+      window.scrollTo(0, 0);
+    } catch {}
+  }
 }
 
 async function callServer(name, args = {}) {
@@ -165,10 +188,16 @@ async function callServer(name, args = {}) {
   return res?.structuredContent || null;
 }
 
-async function refreshState(conversationId = state.selectedConversationId) {
+async function refreshState(conversationId = null) {
+  const targetCid =
+    conversationId !== null
+      ? conversationId
+      : state.pinnedByUser
+        ? state.selectedConversationId
+        : "";
   try {
     const payload = await callServer("cd_get_state", {
-      conversationId: conversationId || undefined,
+      conversationId: targetCid || undefined,
       includeSessions: true,
     });
     if (payload) applyPayload(payload, true);
@@ -231,11 +260,11 @@ function renderHealthTab(t) {
           </div>
         </div>
         <div class="toggle-row">
-          <label class="check-label"><input type="checkbox" data-handoff-opt="includeGoal" ${state.handoffOpts.includeGoal ? "checked" : ""}/> ${escapeHtml(t("optGoal"))}</label>
-          <label class="check-label"><input type="checkbox" data-handoff-opt="includeRecentRequests" ${state.handoffOpts.includeRecentRequests ? "checked" : ""}/> ${escapeHtml(t("optRecent"))}</label>
-          <label class="check-label"><input type="checkbox" data-handoff-opt="includeFiles" ${state.handoffOpts.includeFiles ? "checked" : ""}/> ${escapeHtml(t("optFiles"))}</label>
-          <label class="check-label"><input type="checkbox" data-handoff-opt="includeGit" ${state.handoffOpts.includeGit ? "checked" : ""}/> ${escapeHtml(t("optGit"))}</label>
-          <label class="check-label"><input type="checkbox" data-handoff-opt="includeTranscriptRef" ${state.handoffOpts.includeTranscriptRef ? "checked" : ""}/> ${escapeHtml(t("optRef"))}</label>
+          <label class="check-label check-pill ${state.handoffOpts.includeGoal ? "is-checked" : ""}"><input type="checkbox" data-handoff-opt="includeGoal" ${state.handoffOpts.includeGoal ? "checked" : ""}/> ${escapeHtml(t("optGoal"))}</label>
+          <label class="check-label check-pill ${state.handoffOpts.includeRecentRequests ? "is-checked" : ""}"><input type="checkbox" data-handoff-opt="includeRecentRequests" ${state.handoffOpts.includeRecentRequests ? "checked" : ""}/> ${escapeHtml(t("optRecent"))}</label>
+          <label class="check-label check-pill ${state.handoffOpts.includeFiles ? "is-checked" : ""}"><input type="checkbox" data-handoff-opt="includeFiles" ${state.handoffOpts.includeFiles ? "checked" : ""}/> ${escapeHtml(t("optFiles"))}</label>
+          <label class="check-label check-pill ${state.handoffOpts.includeGit ? "is-checked" : ""}"><input type="checkbox" data-handoff-opt="includeGit" ${state.handoffOpts.includeGit ? "checked" : ""}/> ${escapeHtml(t("optGit"))}</label>
+          <label class="check-label check-pill ${state.handoffOpts.includeTranscriptRef ? "is-checked" : ""}"><input type="checkbox" data-handoff-opt="includeTranscriptRef" ${state.handoffOpts.includeTranscriptRef ? "checked" : ""}/> ${escapeHtml(t("optRef"))}</label>
         </div>
         <input class="input" id="handoff-custom-note" style="margin-bottom:10px;font-family:var(--cd-font);" placeholder="${escapeHtml(t("customNotePlaceholder"))}" value="${escapeHtml(state.handoffOpts.customNote)}" />
         <textarea class="textarea" id="handoff-prompt-box">${escapeHtml(state.handoffPromptEdited || h.prompt)}</textarea>
@@ -293,33 +322,190 @@ function renderHealthTab(t) {
   `;
 }
 
+function sessionKindLabel(item, t) {
+  if (item?.isSubagent) return t("badgeSubagent");
+  if (item?.isSideQuestion) return t("badgeSideQuestion");
+  if (item?.isSidecar || item?.isBackground) return t("badgeBackground");
+  return "";
+}
+
+function getEffectiveCurrentProjectName() {
+  return state.currentProject?.name || state.analysis?.projectName || "";
+}
+
+function renderContextBar(t) {
+  const a = state.analysis;
+  if (!a || !a.conversationId) return "";
+
+  const currentProjectName = a.projectName || "";
+  const rootProjectName = getEffectiveCurrentProjectName();
+  const isDifferentFromActive = Boolean(
+    state.activeConversationId && a.conversationId !== state.activeConversationId
+  );
+  const bgLabel = sessionKindLabel(a, t);
+
+  const allSessions = Array.isArray(state.sessions) ? state.sessions : [];
+  const hasCurrentInList = allSessions.some((s) => s.conversationId === a.conversationId);
+  const pool = hasCurrentInList
+    ? allSessions
+    : [
+        {
+          conversationId: a.conversationId,
+          title: a.officialTitle || a.title || a.conversationId,
+          projectName: a.projectName || "",
+          score: a.score ?? 100,
+          isBackground: Boolean(a.isBackground),
+          isSubagent: Boolean(a.isSubagent),
+          isSideQuestion: Boolean(a.isSideQuestion),
+          isSidecar: Boolean(a.isSidecar),
+          isActive: !isDifferentFromActive,
+        },
+        ...allSessions,
+      ];
+
+  const interactive = pool.filter((s) => !s.isBackground);
+  const background = pool.filter((s) => s.isBackground);
+
+  const sameProj = rootProjectName
+    ? interactive.filter((s) => s.projectName && s.projectName === rootProjectName)
+    : [];
+  const otherProj = rootProjectName
+    ? interactive.filter((s) => !s.projectName || s.projectName !== rootProjectName)
+    : interactive;
+
+  const formatOpt = (s, includeProj) => {
+    const title = s.officialTitle || s.title || s.conversationId.slice(0, 8);
+    const shortTitle = title.length > 52 ? title.slice(0, 49) + "..." : title;
+    const prefix = includeProj && s.projectName ? `[${s.projectName}] ` : "";
+    const activeMark = s.isActive ? ` · ${t("activeBadge")}` : "";
+    return `${prefix}${shortTitle} (${s.score}/100${activeMark})`;
+  };
+
+  let optionsHtml = "";
+  if (sameProj.length > 0) {
+    optionsHtml += `<optgroup label="${escapeHtml(t("ctxGroupCurrentProject", { name: rootProjectName }))}">`;
+    for (const s of sameProj) {
+      optionsHtml += `<option value="${escapeHtml(s.conversationId)}" ${s.conversationId === a.conversationId ? "selected" : ""}>${escapeHtml(formatOpt(s, false))}</option>`;
+    }
+    optionsHtml += `</optgroup>`;
+  }
+  if (otherProj.length > 0) {
+    if (sameProj.length > 0) {
+      optionsHtml += `<optgroup label="${escapeHtml(t("ctxGroupOtherProjects"))}">`;
+    }
+    for (const s of otherProj) {
+      optionsHtml += `<option value="${escapeHtml(s.conversationId)}" ${s.conversationId === a.conversationId ? "selected" : ""}>${escapeHtml(formatOpt(s, true))}</option>`;
+    }
+    if (sameProj.length > 0) {
+      optionsHtml += `</optgroup>`;
+    }
+  }
+  if (background.length > 0 && (state.showBackgroundSessions || a.isBackground)) {
+    optionsHtml += `<optgroup label="${escapeHtml(t("ctxGroupBackground"))}">`;
+    for (const s of background) {
+      optionsHtml += `<option value="${escapeHtml(s.conversationId)}" ${s.conversationId === a.conversationId ? "selected" : ""}>${escapeHtml(formatOpt(s, true))}</option>`;
+    }
+    optionsHtml += `</optgroup>`;
+  }
+
+  return `
+    <div class="context-bar">
+      <div class="context-bar-top">
+        <div class="context-bar-badges">
+          <span class="ctx-project-pill" title="${escapeHtml(a.workspace || currentProjectName || t("ctxNoProject"))}">
+            ${ICONS.folder}
+            <span>${escapeHtml(currentProjectName || t("ctxNoProject"))}</span>
+          </span>
+          <span class="ctx-status-pill ${isDifferentFromActive ? "is-manual" : "is-live"}">
+            <span class="ctx-live-dot"></span>
+            <span>${escapeHtml(isDifferentFromActive ? t("ctxManualMode") : t("ctxViewingNow"))}</span>
+          </span>
+          ${bgLabel ? `<span class="ctx-bg-pill">${escapeHtml(bgLabel)}</span>` : ""}
+        </div>
+        ${
+          isDifferentFromActive
+            ? `<button type="button" class="ctx-return-btn" data-action="follow-active">${ICONS.target}<span>${escapeHtml(t("ctxReturnActive"))}</span></button>`
+            : ""
+        }
+      </div>
+      <div class="context-select-wrap">
+        <select class="context-select" id="cd-session-select" data-action-select="switch-session" aria-label="${escapeHtml(t("ctxSwitcherLabel"))}">
+          ${optionsHtml}
+        </select>
+        <span class="context-select-chevron" aria-hidden="true">${ICONS.chevronDown}</span>
+      </div>
+    </div>
+  `;
+}
+
 function renderSessionsTab(t) {
-  const list = state.sessions || [];
+  const all = Array.isArray(state.sessions) ? state.sessions : [];
+  const interactive = all.filter((s) => !s.isBackground);
+  const bgList = all.filter((s) => s.isBackground);
+  const rootProjectName = getEffectiveCurrentProjectName();
+  const baseList = state.showBackgroundSessions ? all : interactive;
+
+  const sameProjCount = rootProjectName
+    ? baseList.filter((s) => s.projectName && s.projectName === rootProjectName).length
+    : 0;
+  const filtered =
+    state.sessionProjectFilter === "current" && rootProjectName
+      ? baseList.filter((s) => s.projectName && s.projectName === rootProjectName)
+      : baseList;
+
   return `
     <div class="card">
       <div class="card-header">
         <div>
-          <div class="card-title">${escapeHtml(t("sessionsTitle"))} (${list.length})</div>
+          <div class="card-title">${escapeHtml(t("sessionsTitle"))} (${filtered.length})</div>
           <div class="card-subtitle">${escapeHtml(t("sessionsSub"))}</div>
         </div>
       </div>
+      <div class="sessions-toolbar">
+        ${
+          rootProjectName
+            ? `
+            <div class="segmented-ctrl">
+              <button type="button" class="seg-btn ${state.sessionProjectFilter === "all" ? "active" : ""}" data-action="set-session-filter" data-val="all">${escapeHtml(t("filterAll"))} (${baseList.length})</button>
+              <button type="button" class="seg-btn ${state.sessionProjectFilter === "current" ? "active" : ""}" data-action="set-session-filter" data-val="current">${escapeHtml(t("filterCurrentProject"))}: ${escapeHtml(rootProjectName)} (${sameProjCount})</button>
+            </div>
+          `
+            : "<div></div>"
+        }
+        ${
+          bgList.length > 0
+            ? `<button type="button" class="btn btn-ghost btn-sm" data-action="toggle-bg-sessions">${escapeHtml(
+                state.showBackgroundSessions
+                  ? t("toggleHideBg")
+                  : t("toggleShowBg", { n: bgList.length })
+              )}</button>`
+            : ""
+        }
+      </div>
       ${
-        list.length === 0
+        filtered.length === 0
           ? `<div class="card-subtitle">${escapeHtml(t("sessionsEmpty"))}</div>`
           : `
             <div class="session-list">
-              ${list
+              ${filtered
                 .map((s) => {
                   const isSel = s.conversationId === state.selectedConversationId;
+                  const kind = sessionKindLabel(s, t);
+                  const displayTitle = s.officialTitle || s.title || s.conversationId;
                   return `
-                    <button class="session-item ${isSel ? "selected" : ""}" data-action="select-session" data-cid="${escapeHtml(s.conversationId)}">
+                    <button type="button" class="session-item ${isSel ? "selected" : ""} ${s.isBackground ? "is-bg" : ""}" data-action="select-session" data-cid="${escapeHtml(s.conversationId)}">
                       <div class="session-item-left">
                         <div class="session-score-pill band-${escapeHtml(s.band)}">${s.score}</div>
                         <div class="session-item-meta">
-                          <div class="session-item-title">${escapeHtml(s.title || s.conversationId)}</div>
+                          <div class="session-item-title" title="${escapeHtml(displayTitle)}">${escapeHtml(displayTitle)}</div>
+                          <div class="session-item-tags">
+                            ${s.projectName ? `<span class="session-proj-tag">${ICONS.folder}<span>${escapeHtml(s.projectName)}</span></span>` : ""}
+                            ${s.isActive ? `<span class="session-flag flag-active">${escapeHtml(t("activeBadge"))}</span>` : ""}
+                            ${s.isPinned ? `<span class="session-flag flag-pin">${ICONS.pin}<span>${escapeHtml(t("badgePinned"))}</span></span>` : ""}
+                            ${kind ? `<span class="session-flag flag-bg">${escapeHtml(kind)}</span>` : ""}
+                          </div>
                           <div class="session-item-sub">
                             ${fmtTok(s.totalCtxTokens)} tok · ${s.userTurns} turns · ${s.compactions} compactions
-                            ${s.isActive ? ` · <strong>${escapeHtml(t("activeBadge"))}</strong>` : ""}
                           </div>
                         </div>
                       </div>
@@ -473,9 +659,15 @@ function renderSettingsTab(t) {
       <div>
         <div class="section-label">${escapeHtml(t("presetsLabel"))}</div>
         <div class="preset-strip">
-          ${UI_COLOR_PRESETS.map(
-            (p) => `
-            <button type="button" class="preset-btn" data-action="apply-palette" data-preset="${p.id}">
+          ${UI_COLOR_PRESETS.map((p) => {
+            const isMatch =
+              cols.healthy.toLowerCase() === p.colors.healthy.toLowerCase() &&
+              cols.drifting.toLowerCase() === p.colors.drifting.toLowerCase() &&
+              cols.fatigued.toLowerCase() === p.colors.fatigued.toLowerCase() &&
+              cols.rot.toLowerCase() === p.colors.rot.toLowerCase() &&
+              cols.compaction.toLowerCase() === p.colors.compaction.toLowerCase();
+            return `
+            <button type="button" class="preset-btn ${isMatch ? "selected" : ""}" data-action="apply-palette" data-preset="${p.id}">
               <span class="preset-dots">
                 <i style="background:${p.colors.healthy}"></i>
                 <i style="background:${p.colors.drifting}"></i>
@@ -483,10 +675,10 @@ function renderSettingsTab(t) {
                 <i style="background:${p.colors.rot}"></i>
                 <i style="background:${p.colors.compaction}"></i>
               </span>
-              <span>${escapeHtml(state.locale === "zh-TW" ? p.labelZh : p.label)}</span>
+              <span class="preset-name">${escapeHtml(state.locale === "zh-TW" ? p.labelZh : p.label)}</span>
             </button>
-          `
-          ).join("")}
+          `;
+          }).join("")}
         </div>
       </div>
 
@@ -592,11 +784,13 @@ function positionSpotlightOverlay() {
     <h3 class="spotlight-title">${escapeHtml(step.title)}</h3>
     <p class="spotlight-body">${escapeHtml(step.body)}</p>
     <div class="spotlight-footer">
-      <div class="spotlight-dots">
-        ${steps.map((_, i) => `<span class="spotlight-dot ${i === state.tourStep ? "active" : ""}"></span>`).join("")}
-      </div>
-      <div style="display:flex;gap:6px;align-items:center;">
+      <div class="spotlight-left">
+        <div class="spotlight-dots">
+          ${steps.map((_, i) => `<span class="spotlight-dot ${i === state.tourStep ? "active" : ""}"></span>`).join("")}
+        </div>
         <button class="btn btn-ghost btn-sm" data-tour-action="skip">${escapeHtml(t("tourSkip"))}</button>
+      </div>
+      <div class="spotlight-actions">
         ${state.tourStep > 0 ? `<button class="btn btn-sm" data-tour-action="prev">${escapeHtml(t("tourPrev"))}</button>` : ""}
         <button class="btn btn-primary btn-sm" data-tour-action="${isLast ? "finish" : "next"}">${escapeHtml(isLast ? t("tourFinish") : t("tourNext"))}</button>
       </div>
@@ -666,6 +860,8 @@ function render() {
         ? "Chat"
         : "Sidebar";
 
+  const interactiveCount = (state.sessions || []).filter((s) => !s.isBackground).length;
+
   rootEl.innerHTML = `
     <div class="sticky-chrome">
       <header class="topbar">
@@ -681,12 +877,14 @@ function render() {
       </header>
       <nav class="tabbar">
         <button type="button" class="tab-btn ${state.tab === "health" ? "active" : ""}" data-action="switch-tab" data-tab="health">
+          ${ICONS.pulse}
           <span>${escapeHtml(t("tabHealth"))}</span>
           ${state.analysis ? `<span class="tab-pill">${state.analysis.score}</span>` : ""}
         </button>
         <button type="button" class="tab-btn ${state.tab === "sessions" ? "active" : ""}" data-action="switch-tab" data-tab="sessions">
+          ${ICONS.layers}
           <span>${escapeHtml(t("tabSessions"))}</span>
-          <span class="tab-pill">${state.sessions.length}</span>
+          <span class="tab-pill">${interactiveCount}</span>
         </button>
         <button type="button" class="tab-btn ${state.tab === "settings" ? "active" : ""}" data-action="switch-tab" data-tab="settings" data-tour="step-3">
           ${ICONS.sliders}
@@ -694,6 +892,7 @@ function render() {
           <span class="tab-pill">${escapeHtml(modeDot)}</span>
         </button>
       </nav>
+      ${state.tab === "health" && !state.error ? renderContextBar(t) : ""}
     </div>
     <main class="content">
       ${bodyHtml}
@@ -751,10 +950,23 @@ rootEl.addEventListener("click", async (e) => {
   } else if (action === "select-session") {
     const cid = el.getAttribute("data-cid");
     state.selectedConversationId = cid;
+    state.pinnedByUser = Boolean(cid && cid !== state.activeConversationId);
     state.selectedTurnIndex = -1;
     state.tab = "health";
     state.showHandoffView = false;
     await refreshState(cid);
+  } else if (action === "follow-active") {
+    state.pinnedByUser = false;
+    state.selectedTurnIndex = -1;
+    state.showHandoffView = false;
+    await refreshState("");
+    showToast(t("toastRefreshed"));
+  } else if (action === "set-session-filter") {
+    state.sessionProjectFilter = el.getAttribute("data-val") || "all";
+    render();
+  } else if (action === "toggle-bg-sessions") {
+    state.showBackgroundSessions = !state.showBackgroundSessions;
+    render();
   } else if (action === "set-display-mode") {
     await updateSettings({ displayMode: el.getAttribute("data-val") });
   } else if (action === "set-chat-trigger") {
@@ -793,6 +1005,18 @@ rootEl.addEventListener("click", async (e) => {
 });
 
 rootEl.addEventListener("change", async (e) => {
+  const selAction = e.target.getAttribute?.("data-action-select");
+  if (selAction === "switch-session") {
+    const cid = e.target.value;
+    if (cid && cid !== state.selectedConversationId) {
+      state.selectedConversationId = cid;
+      state.pinnedByUser = Boolean(state.activeConversationId && cid !== state.activeConversationId);
+      state.selectedTurnIndex = -1;
+      state.showHandoffView = false;
+      await refreshState(cid);
+    }
+    return;
+  }
   const opt = e.target.getAttribute?.("data-handoff-opt");
   if (opt) {
     state.handoffOpts[opt] = Boolean(e.target.checked);
@@ -864,7 +1088,7 @@ async function init() {
     return;
   }
 
-  app = new App({ name: "Context Dock", version: "1.1.0" });
+  app = new App({ name: "Context Dock", version: "1.4.0" });
   app.ontoolresult = (result) => {
     if (result?.structuredContent) {
       applyPayload(result.structuredContent, false);

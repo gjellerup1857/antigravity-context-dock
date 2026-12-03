@@ -13,6 +13,7 @@ import {
   applyCustomAppearance,
   bandAdvice,
   bandColorVar,
+  bandFgColorVar,
   copyToClipboard,
   createTranslator,
   detectLocale,
@@ -236,25 +237,38 @@ function renderMicroHealth(t) {
       `
       : "";
 
+  const displayTitle = a.officialTitle || a.title || "";
+  const projName = a.projectName || "";
+  const sessionIdHtml =
+    projName || displayTitle
+      ? `
+      <div class="micro-session-id" title="${escapeHtml(projName ? `${projName} · ${displayTitle}` : displayTitle)}">
+        ${projName ? `<span class="micro-proj-pill">${ICONS.folder}<span>${escapeHtml(projName)}</span></span>` : ""}
+        <span class="micro-session-title">${escapeHtml(displayTitle)}</span>
+      </div>
+    `
+      : "";
+
   return `
     <div class="inline-micro-card card-band-${escapeHtml(band)}">
-      <div class="micro-header">
-        <div class="micro-title-block">
-          <div class="micro-status-title" style="color:${bandColorVar(band)}">
-            <span class="status-dot dot-${escapeHtml(band)}"></span>
-            <span>${escapeHtml(bandHeading(band, isZh))}</span>
-          </div>
-          <div class="micro-sub-brand">Context Dock</div>
+      <div class="micro-eyebrow">
+        <span class="micro-sub-brand">${LOGO_SVG}<span>Context Dock</span></span>
+        <div class="micro-util-btns">
+          <button type="button" class="micro-icon-btn" data-action="toggle-lang" title="Switch language">${escapeHtml(t("langToggle"))}</button>
+          <button type="button" class="micro-icon-btn" data-action="refresh" title="${escapeHtml(t("refresh"))}">${ICONS.refresh}</button>
         </div>
-        <div class="micro-score-cluster">
-          <div class="micro-score-figure">
-            <span class="micro-score" style="color:${bandColorVar(band)}">${a.score ?? 100}</span>
-            <span class="micro-score-den">/100</span>
-          </div>
-          <div class="micro-util-btns">
-            <button type="button" class="micro-icon-btn" data-action="toggle-lang" title="Switch language">${escapeHtml(t("langToggle"))}</button>
-            <button type="button" class="micro-icon-btn" data-action="refresh" title="${escapeHtml(t("refresh"))}">${ICONS.refresh}</button>
-          </div>
+      </div>
+
+      ${sessionIdHtml}
+
+      <div class="micro-hero-row">
+        <div class="micro-status-title" style="color:${bandFgColorVar(band)}">
+          <span class="status-dot dot-${escapeHtml(band)}"></span>
+          <span>${escapeHtml(bandHeading(band, isZh))}</span>
+        </div>
+        <div class="micro-score-figure">
+          <span class="micro-score" style="color:${bandFgColorVar(band)}">${a.score ?? 100}</span>
+          <span class="micro-score-den">/100</span>
         </div>
       </div>
 
@@ -291,7 +305,7 @@ function renderMicroHealth(t) {
           </button>
           ${
             culprits.length > 0
-              ? `<button type="button" class="micro-btn" data-action="toggle-culprits" title="${escapeHtml(t("culpritsTitle"))}">
+              ? `<button type="button" class="micro-btn micro-btn-icon-only" data-action="toggle-culprits" title="${escapeHtml(t("culpritsTitle"))}">
                   ${ICONS.spike}
                   ${state.culpritsExpanded ? ICONS.chevronUp : ICONS.chevronDown}
                 </button>`
@@ -311,12 +325,12 @@ function renderMicroHandoff(t) {
   return `
     <div class="inline-handoff-card">
       <div class="micro-header" style="align-items:center;">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0;">
-          <span style="display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:16px;letter-spacing:-0.015em;">${LOGO_SVG} Smart Handoff</span>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;">
+          <span class="handoff-brand-title">${LOGO_SVG}<span>Smart Handoff</span></span>
           <span class="saving-pill">${escapeHtml(t("handoffSaving", { saved: fmtTok(h.estimatedSavedTokens) }))}</span>
         </div>
         <div class="micro-util-btns">
-          <button type="button" class="micro-btn" data-action="switch-mode" data-mode="health">
+          <button type="button" class="micro-btn micro-btn-compact" data-action="switch-mode" data-mode="health">
             ${ICONS.arrowLeft}
             <span>${isZh ? "返回" : "Back"}</span>
           </button>
@@ -325,11 +339,11 @@ function renderMicroHandoff(t) {
       </div>
 
       <div class="inline-handoff-chips">
-        <label class="check-label"><input type="checkbox" data-handoff-opt="includeGoal" ${state.handoffOpts.includeGoal ? "checked" : ""}/> ${escapeHtml(t("optGoal"))}</label>
-        <label class="check-label"><input type="checkbox" data-handoff-opt="includeRecentRequests" ${state.handoffOpts.includeRecentRequests ? "checked" : ""}/> ${escapeHtml(t("optRecent"))}</label>
-        <label class="check-label"><input type="checkbox" data-handoff-opt="includeFiles" ${state.handoffOpts.includeFiles ? "checked" : ""}/> ${escapeHtml(t("optFiles"))}</label>
-        <label class="check-label"><input type="checkbox" data-handoff-opt="includeGit" ${state.handoffOpts.includeGit ? "checked" : ""}/> ${escapeHtml(t("optGit"))}</label>
-        <label class="check-label"><input type="checkbox" data-handoff-opt="includeTranscriptRef" ${state.handoffOpts.includeTranscriptRef ? "checked" : ""}/> ${escapeHtml(t("optRef"))}</label>
+        <label class="check-label check-pill ${state.handoffOpts.includeGoal ? "is-checked" : ""}"><input type="checkbox" data-handoff-opt="includeGoal" ${state.handoffOpts.includeGoal ? "checked" : ""}/> ${escapeHtml(t("optGoal"))}</label>
+        <label class="check-label check-pill ${state.handoffOpts.includeRecentRequests ? "is-checked" : ""}"><input type="checkbox" data-handoff-opt="includeRecentRequests" ${state.handoffOpts.includeRecentRequests ? "checked" : ""}/> ${escapeHtml(t("optRecent"))}</label>
+        <label class="check-label check-pill ${state.handoffOpts.includeFiles ? "is-checked" : ""}"><input type="checkbox" data-handoff-opt="includeFiles" ${state.handoffOpts.includeFiles ? "checked" : ""}/> ${escapeHtml(t("optFiles"))}</label>
+        <label class="check-label check-pill ${state.handoffOpts.includeGit ? "is-checked" : ""}"><input type="checkbox" data-handoff-opt="includeGit" ${state.handoffOpts.includeGit ? "checked" : ""}/> ${escapeHtml(t("optGit"))}</label>
+        <label class="check-label check-pill ${state.handoffOpts.includeTranscriptRef ? "is-checked" : ""}"><input type="checkbox" data-handoff-opt="includeTranscriptRef" ${state.handoffOpts.includeTranscriptRef ? "checked" : ""}/> ${escapeHtml(t("optRef"))}</label>
       </div>
 
       <textarea class="textarea inline-textarea" id="handoff-prompt-box">${escapeHtml(state.handoffPromptEdited || h.prompt)}</textarea>
@@ -435,7 +449,7 @@ async function init() {
     return;
   }
 
-  app = new App({ name: "Context Dock Inline", version: "1.3.0" });
+  app = new App({ name: "Context Dock Inline", version: "1.4.0" });
   app.ontoolresult = (result) => {
     if (result?.structuredContent) {
       applyPayload(result.structuredContent, false);

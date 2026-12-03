@@ -22,6 +22,8 @@ const svgWrap = (inner, size = 15) =>
   `<svg class="ui-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
 
 export const ICONS = Object.freeze({
+  pulse: svgWrap('<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>', 15),
+  layers: svgWrap('<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>', 15),
   handoff: svgWrap('<path d="M7 17L17 7"/><path d="M8 7h9v9"/>', 15),
   compact: svgWrap('<path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/>', 14),
   spike: svgWrap('<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>', 14),
@@ -32,6 +34,9 @@ export const ICONS = Object.freeze({
   arrowLeft: svgWrap('<line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>', 14),
   chevronDown: svgWrap('<polyline points="6 9 12 15 18 9"/>', 14),
   chevronUp: svgWrap('<polyline points="18 15 12 9 6 15"/>', 14),
+  folder: svgWrap('<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>', 14),
+  target: svgWrap('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/>', 14),
+  pin: svgWrap('<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>', 13),
 });
 
 export const I18N = {
@@ -97,9 +102,26 @@ export const I18N = {
     chatOnlyBanner: "目前已設為「僅對話內顯示」，仍可於此調整設定或恢復雙開。",
     btnRestoreBoth: "恢復雙開預設",
     sessionsTitle: "本機對話健康總覽",
-    sessionsSub: "點選任一場對話切換檢視熱力條與 Smart Handoff",
+    sessionsSub: "顯示 Antigravity 官方對話標題與所屬專案，點選任一項立即檢視",
     sessionsEmpty: "尚未在本機找到 Antigravity 對話紀錄。",
     activeBadge: "目前對話",
+    ctxViewingNow: "目前對話",
+    ctxManualMode: "檢視其他",
+    ctxReturnActive: "回到目前",
+    ctxNoProject: "未歸類專案",
+    ctxSwitcherLabel: "切換檢視的對話",
+    ctxGroupCurrentProject: "目前專案：{name}",
+    ctxGroupOtherProjects: "其他專案對話",
+    ctxGroupBackground: "背景排程與子代理",
+    ctxCurrentFocusLabel: "近期焦點：",
+    badgeBackground: "背景排程",
+    badgeSubagent: "子代理",
+    badgeSideQuestion: "側邊提問",
+    badgePinned: "已釘選",
+    filterAll: "全部",
+    filterCurrentProject: "目前專案",
+    toggleShowBg: "顯示背景與子代理 (+{n})",
+    toggleHideBg: "隱藏背景與子代理",
     settingsDisplayTitle: "顯示位置",
     settingsDisplaySub: "預設同時啟用對話提醒與右側邊欄，亦可由左側欄 Plugins → Context Dock 調整",
     modeBothTitle: "雙開（預設）",
@@ -223,9 +245,26 @@ export const I18N = {
     chatOnlyBanner: "Display mode is set to Chat Only. Adjust settings or restore Dual Mode anytime.",
     btnRestoreBoth: "Restore Dual Mode",
     sessionsTitle: "Local Conversations",
-    sessionsSub: "Select any conversation to inspect its health timeline or prepare a handoff",
+    sessionsSub: "Official Antigravity conversation titles grouped by project — select any to inspect",
     sessionsEmpty: "No local Antigravity conversation transcripts found.",
     activeBadge: "Active",
+    ctxViewingNow: "Active",
+    ctxManualMode: "Viewing Other",
+    ctxReturnActive: "Back to Active",
+    ctxNoProject: "No Project",
+    ctxSwitcherLabel: "Switch inspected conversation",
+    ctxGroupCurrentProject: "Current Project: {name}",
+    ctxGroupOtherProjects: "Other Projects",
+    ctxGroupBackground: "Background & Subagents",
+    ctxCurrentFocusLabel: "Current focus: ",
+    badgeBackground: "Automation",
+    badgeSubagent: "Subagent",
+    badgeSideQuestion: "Side Q",
+    badgePinned: "Pinned",
+    filterAll: "All",
+    filterCurrentProject: "This Project",
+    toggleShowBg: "Show background & subagents (+{n})",
+    toggleHideBg: "Hide background & subagents",
     settingsDisplayTitle: "Display Surfaces",
     settingsDisplaySub: "Dual mode enabled by default · Also accessible via Plugins → Context Dock",
     modeBothTitle: "Both (Default)",
@@ -338,6 +377,19 @@ export function bandColorVar(band) {
   }
 }
 
+export function bandFgColorVar(band) {
+  switch (band) {
+    case "rot":
+      return "var(--cd-red-fg)";
+    case "fatigued":
+      return "var(--cd-orange-fg)";
+    case "drifting":
+      return "var(--cd-yellow-fg)";
+    default:
+      return "var(--cd-green-fg)";
+  }
+}
+
 export function bandLabel(band, t) {
   switch (band) {
     case "rot":
@@ -366,25 +418,26 @@ export function bandAdvice(band, t) {
 
 export function renderGaugeSvg(score, band) {
   const s = Math.max(0, Math.min(100, Number(score) || 0));
-  const r = 48;
+  const r = 49;
   const circ = 2 * Math.PI * r;
   const offset = circ * (1 - s / 100);
   const stroke = bandColorVar(band);
+  const fg = bandFgColorVar(band);
   return `
     <div class="gauge-wrap">
-      <svg width="118" height="118" viewBox="0 0 118 118" aria-hidden="true">
-        <circle cx="59" cy="59" r="${r}" fill="none" stroke="var(--cd-border)" stroke-width="9" />
+      <svg width="120" height="120" viewBox="0 0 120 120" aria-hidden="true">
+        <circle cx="60" cy="60" r="${r}" fill="none" stroke="var(--cd-border)" stroke-width="8.5" />
         <circle
-          cx="59" cy="59" r="${r}" fill="none"
-          stroke="${stroke}" stroke-width="9"
+          cx="60" cy="60" r="${r}" fill="none"
+          stroke="${stroke}" stroke-width="8.5"
           stroke-linecap="round"
           stroke-dasharray="${circ.toFixed(1)}"
           stroke-dashoffset="${offset.toFixed(1)}"
-          transform="rotate(-90 59 59)"
+          transform="rotate(-90 60 60)"
         />
       </svg>
       <div class="gauge-center">
-        <div class="gauge-score" style="color:${stroke}">${s}</div>
+        <div class="gauge-score" style="color:${fg}">${s}</div>
         <div class="gauge-sub">/ 100</div>
       </div>
     </div>
@@ -399,6 +452,22 @@ export function renderHealthHero(analysis, t) {
     Math.round(((a.totalCtxTokens || 0) / Math.max(1, a.contextWindowTokens || 1000000)) * 100)
   );
   const bd = a.breakdown || {};
+  const displayTitle = a.officialTitle || a.title || "";
+  const shiftedFocus =
+    a.currentFocus?.topicShifted && a.currentFocus?.objective ? a.currentFocus.objective : "";
+  const primaryProject = a.projectName || "";
+  const subModuleName = a.currentFocus?.activeProjectName || "";
+  const projectTag =
+    primaryProject && subModuleName && subModuleName.toLowerCase() !== primaryProject.toLowerCase()
+      ? `${primaryProject} / ${subModuleName}`
+      : primaryProject || subModuleName;
+
+  const penChip = (label, val) => {
+    const n = Number(val) || 0;
+    const tone = n >= 24 ? "chip-sev-high" : n >= 12 ? "chip-sev-med" : "";
+    return `<span class="chip ${tone}"><span class="chip-lbl">${escapeHtml(label)}</span><strong class="chip-val">-${n}</strong></span>`;
+  };
+
   return `
     <div class="hero-grid">
       ${renderGaugeSvg(a.score ?? 100, band)}
@@ -408,9 +477,13 @@ export function renderHealthHero(analysis, t) {
             <span class="status-dot dot-${escapeHtml(band)}"></span>
             ${escapeHtml(bandLabel(band, t))}
           </span>
-          ${a.model ? `<span class="chip">${escapeHtml(a.model)}</span>` : ""}
+          <div class="hero-tags">
+            ${projectTag ? `<span class="chip chip-project">${ICONS.folder}<span>${escapeHtml(projectTag)}</span></span>` : ""}
+            ${a.model ? `<span class="chip chip-muted">${escapeHtml(a.model)}</span>` : ""}
+          </div>
         </div>
-        <div class="session-title" title="${escapeHtml(a.title || "")}">${escapeHtml(a.title || "")}</div>
+        <div class="session-title" title="${escapeHtml(displayTitle)}">${escapeHtml(displayTitle)}</div>
+        ${shiftedFocus ? `<div class="session-focus-note" title="${escapeHtml(shiftedFocus)}"><strong>${escapeHtml(t("ctxCurrentFocusLabel"))}</strong>${escapeHtml(shiftedFocus)}</div>` : ""}
         <div class="advice-text">${escapeHtml(bandAdvice(band, t))}</div>
         <div class="kpi-strip">
           <div class="kpi-box">
@@ -435,16 +508,16 @@ export function renderHealthHero(analysis, t) {
     <div class="waterline-wrap">
       <div class="waterline-head">
         <span>${escapeHtml(t("waterlineLabel"))}: <strong>${fmtTok(a.totalCtxTokens)}</strong> / ${fmtTok(a.contextWindowTokens || 1000000)} (${pct}%)</span>
-        <span>${escapeHtml(t("peakLabel"))}: ${fmtTok(a.peakCtxTokens)}</span>
+        <span class="waterline-peak">${escapeHtml(t("peakLabel"))}: <strong>${fmtTok(a.peakCtxTokens)}</strong></span>
       </div>
       <div class="waterline-track">
         <div class="waterline-fill" style="width:${Math.max(2, pct)}%;background:${bandColorVar(band)}"></div>
       </div>
       <div class="breakdown-chips">
-        <span class="chip">${escapeHtml(t("penToken"))} -${bd.tokenPenalty || 0}</span>
-        <span class="chip">${escapeHtml(t("penCompaction"))} -${bd.compactionPenalty || 0}</span>
-        <span class="chip">${escapeHtml(t("penDilution"))} -${bd.dilutionPenalty || 0}</span>
-        <span class="chip">${escapeHtml(t("penError"))} -${bd.errorPenalty || 0}</span>
+        ${penChip(t("penToken"), bd.tokenPenalty)}
+        ${penChip(t("penCompaction"), bd.compactionPenalty)}
+        ${penChip(t("penDilution"), bd.dilutionPenalty)}
+        ${penChip(t("penError"), bd.errorPenalty)}
       </div>
     </div>
   `;
@@ -484,21 +557,24 @@ export function renderTurnMinimap({ analysis, selectedTurnIndex, orientation, t 
       : turns.length - 1;
   const activeTurn = turns[activeIdx];
 
+  const metaDatum = (k, v, extraClass = "") =>
+    `<span class="turn-datum ${extraClass}"><span class="turn-datum-k">${escapeHtml(k)}</span><strong class="turn-datum-v">${escapeHtml(v)}</strong></span>`;
+
   const inspectorHtml = activeTurn
     ? `
       <div class="turn-inspector">
         <div class="turn-inspector-top">
-          <span>${escapeHtml(t("turnLabel", { n: activeTurn.turnIndex }))} · ${activeTurn.scoreAtTurn ?? "--"}/100</span>
+          <span>${escapeHtml(t("turnLabel", { n: activeTurn.turnIndex }))} <span class="turn-score-sep">·</span> <span class="turn-score-num">${activeTurn.scoreAtTurn ?? "--"}/100</span></span>
           <span class="band-badge band-${escapeHtml(activeTurn.band || "healthy")}">${escapeHtml(bandLabel(activeTurn.band || "healthy", t))}</span>
         </div>
         <div class="turn-preview">${escapeHtml(activeTurn.preview || "")}</div>
         <div class="turn-meta-row">
-          <span>${escapeHtml(t("turnTotal"))}: ${fmtTok(activeTurn.endTokens)}</span>
-          <span>${escapeHtml(t("turnDelta"))}: +${fmtTok(activeTurn.deltaTokens)}</span>
-          <span>${escapeHtml(t("turnTools"))}: ${activeTurn.toolCallsCount || 0}</span>
-          ${activeTurn.errorCount ? `<span>${escapeHtml(t("turnErrors"))}: ${activeTurn.errorCount}</span>` : ""}
-          ${activeTurn.topTool ? `<span>Top: ${escapeHtml(activeTurn.topTool)}</span>` : ""}
-          ${activeTurn.hadCompactionBefore || activeTurn.hadCompactionDuring ? `<span style="color:var(--cd-compaction)">${escapeHtml(t("turnCompacted"))}</span>` : ""}
+          ${metaDatum(t("turnTotal"), fmtTok(activeTurn.endTokens))}
+          ${metaDatum(t("turnDelta"), `+${fmtTok(activeTurn.deltaTokens)}`)}
+          ${metaDatum(t("turnTools"), String(activeTurn.toolCallsCount || 0))}
+          ${activeTurn.errorCount ? metaDatum(t("turnErrors"), String(activeTurn.errorCount), "is-error") : ""}
+          ${activeTurn.topTool ? metaDatum("Top", activeTurn.topTool) : ""}
+          ${activeTurn.hadCompactionBefore || activeTurn.hadCompactionDuring ? `<span class="turn-datum is-compacted"><strong>${escapeHtml(t("turnCompacted"))}</strong></span>` : ""}
         </div>
       </div>
     `
@@ -645,18 +721,39 @@ function parseHexRgb(hex, fallback) {
   ];
 }
 
+const DEFAULT_READABLE_FG = {
+  light: {
+    healthy: "#047857",
+    drifting: "#b45309",
+    fatigued: "#c2410c",
+    rot: "#dc2626",
+  },
+  dark: {
+    healthy: "#6ee7b7",
+    drifting: "#fde68a",
+    fatigued: "#fed7aa",
+    rot: "#fca5a5",
+  },
+};
+
 function adjustReadableFg(r, g, b, isDark) {
   const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
   if (isDark) {
-    if (lum < 0.55) {
+    if (lum < 0.56) {
       const f = 0.45;
       return `rgb(${Math.round(r + (255 - r) * f)}, ${Math.round(g + (255 - g) * f)}, ${Math.round(b + (255 - b) * f)})`;
     }
     return `rgb(${r}, ${g}, ${b})`;
   }
-  if (lum > 0.52) {
-    const f = 0.64;
-    return `rgb(${Math.round(r * f)}, ${Math.round(g * f)}, ${Math.round(b * f)})`;
+  if (lum > 0.48) {
+    // Preserve hue vibrancy when darkening pastel colors (avoid muddy brown shifts)
+    const maxCh = Math.max(r, g, b, 1);
+    const scaleChannel = (c) => {
+      const dominance = c / maxCh;
+      const factor = 0.44 + 0.42 * dominance;
+      return Math.max(0, Math.min(255, Math.round(c * factor)));
+    };
+    return `rgb(${scaleChannel(r)}, ${scaleChannel(g)}, ${scaleChannel(b)})`;
   }
   return `rgb(${r}, ${g}, ${b})`;
 }
@@ -675,6 +772,7 @@ export function applyCustomAppearance(settings = {}) {
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-color-scheme: dark)")?.matches);
   const bgAlpha = isDark ? 0.22 : 0.14;
+  const fgTable = isDark ? DEFAULT_READABLE_FG.dark : DEFAULT_READABLE_FG.light;
 
   const map = [
     ["healthy", "green"],
@@ -689,7 +787,11 @@ export function applyCustomAppearance(settings = {}) {
     style.setProperty(`--cd-${cssKey}`, hex);
     style.setProperty(`--cd-${cssKey}-bg`, `rgba(${r}, ${g}, ${b}, ${bgAlpha})`);
     if (cssKey !== "compaction") {
-      style.setProperty(`--cd-${cssKey}-fg`, adjustReadableFg(r, g, b, isDark));
+      const fg =
+        hex === DEFAULT_UI_COLORS[key] && fgTable[key]
+          ? fgTable[key]
+          : adjustReadableFg(r, g, b, isDark);
+      style.setProperty(`--cd-${cssKey}-fg`, fg);
     }
   }
 }

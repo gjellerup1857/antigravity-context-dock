@@ -203,6 +203,202 @@ export function normalizeSettings(input = {}) {
   };
 }
 
+export function decodePbtxtString(raw = "") {
+  if (!raw || typeof raw !== "string") return "";
+  const bytes = [];
+  const flushBytes = () => {
+    if (bytes.length === 0) return "";
+    const out = Buffer.from(bytes).toString("utf8");
+    bytes.length = 0;
+    return out;
+  };
+  let out = "";
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (ch !== "\\" || i + 1 >= raw.length) {
+      out += flushBytes() + ch;
+      continue;
+    }
+    const next = raw[i + 1];
+    // Octal byte escape \NNN (e.g. \347\267\250 for UTF-8 bytes)
+    if (next >= "0" && next <= "7") {
+      let oct = next;
+      let j = i + 2;
+      while (j < raw.length && oct.length < 3 && raw[j] >= "0" && raw[j] <= "7") {
+        oct += raw[j];
+        j++;
+      }
+      bytes.push(parseInt(oct, 8) & 0xff);
+      i = j - 1;
+      continue;
+    }
+    // Hex byte escape \xHH
+    if (next === "x" && i + 3 < raw.length && /^[0-9a-fA-F]{2}$/.test(raw.slice(i + 2, i + 4))) {
+      bytes.push(parseInt(raw.slice(i + 2, i + 4), 16) & 0xff);
+      i += 3;
+      continue;
+    }
+    out += flushBytes();
+    if (next === "n") out += "\n";
+    else if (next === "r") out += "\r";
+    else if (next === "t") out += "\t";
+    else if (next === '"' || next === "'" || next === "\\") out += next;
+    else out += next;
+    i += 1;
+  }
+  out += flushBytes();
+  return out;
+}
+
+export function parsePbtxtAnnotation(rawText = "") {
+  if (!rawText || typeof rawText !== "string") {
+    return {
+      title: "",
+      lastUserViewMs: 0,
+      pinned: false,
+      archived: false,
+      sideQuestionIds: [],
+    };
+  }
+  let title = "";
+  const titleMatch = rawText.match(/(?:^|\s)title\s*:\s*"((?:[^"\\]|\\.)*)"/);
+  if (titleMatch && titleMatch[1]) {
+    title = decodePbtxtString(titleMatch[1]).replace(/\s+/g, " ").trim();
+  }
+
+  let lastUserViewMs = 0;
+  const viewMatch = rawText.match(
+    /(?:^|\s)last_user_view_time\s*:\s*\{[^}]*seconds\s*:\s*(\d+)(?:[^}]*nanos\s*:\s*(\d+))?[^}]*\}/
+  );
+  if (viewMatch && viewMatch[1]) {
+    const sec = Number(viewMatch[1]) || 0;
+    const nanos = Number(viewMatch[2]) || 0;
+    lastUserViewMs = sec * 1000 + Math.floor(nanos / 1e6);
+  }
+
+  const pinned = /(?:^|\s)pinned\s*:\s*true\b/.test(rawText);
+  const archived = /(?:^|\s)archived\s*:\s*true\b/.test(rawText);
+
+  const sideQuestionIds = [];
+  for (const m of rawText.matchAll(/(?:^|\s)side_question_cascade_ids\s*:\s*"([^"]+)"/g)) {
+    if (m[1]) sideQuestionIds.push(m[1]);
+  }
+
+  return { title, lastUserViewMs, pinned, archived, sideQuestionIds };
+}
+
+function fileUriToPath(uri = "") {
+  if (!uri || typeof uri !== "string") return "";
+  const trimmed = uri.trim();
+  if (!trimmed.startsWith("file://")) return "";
+  try {
+    let p = decodeURIComponent(new URL(trimmed).pathname);
+    // Normalize Windows drive URI `/C:/foo` -> `C:/foo`
+    if (/^\/[a-zA-Z]:\//.test(p)) p = p.slice(1);
+    return path.resolve(p);
+  } catch {
+    return "";
+  }
+}
+
+export function isScratchWorkspacePath(dirPath = "") {
+  const norm = String(dirPath || "").replace(/\\/g, "/").toLowerCase();
+  return /\/\.gemini\/antigravity(?:-cli)?\/scratch(?:\/|$)/.test(norm);
+}
+
+export function loadProjectsIndex(projectsDirs = []) {
+  const byId = new Map();
+  const folderMatchers = [];
+  const seenFolders = new Set();
+
+  for (const dir of projectsDirs) {
+    if (!dir || !fs.existsSync(dir)) continue;
+    let files;
+    try {
+      files = fs.readdirSync(dir);
+    } catch {
+      continue;
+    }
+    for (const f of files) {
+      if (!f.endsWith(".json")) continue;
+      const fullPath = path.join(dir, f);
+      const data = safeReadJson(fullPath, null);
+      if (!data || typeof data !== "object") continue;
+      const id = String(data.id || f.replace(/\.json$/i, "")).trim();
+      if (!id) continue;
+      const name = String(data.name || "").trim();
+      const isSidecar = Boolean(data.sidecar);
+      const folders = [];
+      const resources = Array.isArray(data.projectResources?.resources)
+        ? data.projectResources.resources
+        : [];
+      for (const r of resources) {
+        const folderPath = fileUriToPath(r?.folderUri || "");
+        if (folderPath) folders.push(folderPath);
+      }
+      const entry = {
+        id,
+        name: name || (folders[0] ? path.basename(folders[0]) : id),
+        isSidecar,
+        folders,
+      };
+      byId.set(id, entry);
+      for (const folderPath of folders) {
+        const key = folderPath.toLowerCase();
+        if (seenFolders.has(key)) continue;
+        seenFolders.add(key);
+        folderMatchers.push({ folderPath, project: entry });
+      }
+    }
+  }
+
+  // Sort longest path first so nested projects (e.g. antigravity/Nraft.do) win over parent folders
+  folderMatchers.sort((a, b) => b.folderPath.length - a.folderPath.length);
+  return { byId, folderMatchers };
+}
+
+export function matchProjectByPath(projectsIndex, targetPath = "") {
+  if (!targetPath || typeof targetPath !== "string") return null;
+  let resolved;
+  try {
+    resolved = path.resolve(targetPath);
+  } catch {
+    return null;
+  }
+  const matchers = projectsIndex?.folderMatchers || [];
+  for (const m of matchers) {
+    if (resolved === m.folderPath || resolved.startsWith(m.folderPath + path.sep)) {
+      return {
+        id: m.project.id,
+        name: m.project.name,
+        isSidecar: m.project.isSidecar,
+        folderPath: m.folderPath,
+      };
+    }
+  }
+  if (isScratchWorkspacePath(resolved)) {
+    return {
+      id: "",
+      name: path.basename(resolved) || "scratch",
+      isSidecar: true,
+      folderPath: resolved,
+    };
+  }
+  return null;
+}
+
+function isSystemPathHint(filePath = "") {
+  const norm = String(filePath || "").replace(/\\/g, "/");
+  if (!norm || !path.isAbsolute(filePath)) return true;
+  if (/\/\.gemini\/antigravity(?:-cli)?\/(?:brain|builtin|cache|log|mcp|plugin_data|skills|annotations|conversations|worktrees)\//i.test(norm)) {
+    return true;
+  }
+  if (/\/\.gemini\/config\//i.test(norm)) return true;
+  if (/\/\.system_generated\//i.test(norm)) return true;
+  if (/\/node_modules\//i.test(norm)) return true;
+  return false;
+}
+
 export function cleanUserText(raw = "") {
   if (!raw || typeof raw !== "string") return "";
   let text = raw;
@@ -217,6 +413,272 @@ export function cleanUserText(raw = "") {
       .replace(/<\/?USER_REQUEST>/gi, "");
   }
   return text.replace(/\s+/g, " ").trim();
+}
+
+const LOW_SIGNAL_PHRASES = new Set([
+  "ok",
+  "okay",
+  "k",
+  "kk",
+  "yes",
+  "yep",
+  "yeah",
+  "y",
+  "no",
+  "nope",
+  "good",
+  "nice",
+  "great",
+  "cool",
+  "thanks",
+  "thank you",
+  "thx",
+  "ty",
+  "continue",
+  "go",
+  "go ahead",
+  "proceed",
+  "done",
+  "test",
+  "testing",
+  "ping",
+  "hi",
+  "hello",
+  "hey",
+  "retry",
+  "again",
+  "好",
+  "好的",
+  "好喔",
+  "好哦",
+  "嗯",
+  "嗯嗯",
+  "可以",
+  "行",
+  "沒問題",
+  "繼續",
+  "開始",
+  "執行",
+  "同意",
+  "確認",
+  "收到",
+  "了解",
+  "知道了",
+  "謝謝",
+  "感謝",
+  "試試",
+  "試試看",
+  "測試",
+  "對話測試",
+  "測試一下",
+  "測一下",
+  "看看",
+  "看一下",
+  "再試一次",
+]);
+
+export function isLowSignalPrompt(text = "") {
+  const cleaned = String(text || "").trim();
+  if (!cleaned) return true;
+  // Pure slash commands without arguments (e.g. /context, /handoff)
+  if (/^\/[a-z0-9_-]+\s*$/i.test(cleaned)) return true;
+  const normalized = cleaned
+    .toLowerCase()
+    .replace(/[\s~`!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?，。！？、；：「」『』（）【】…—·]+/g, " ")
+    .trim();
+  if (!normalized) return true;
+  if (LOW_SIGNAL_PHRASES.has(normalized)) return true;
+  const compactNoSpace = normalized.replace(/\s+/g, "");
+  if (LOW_SIGNAL_PHRASES.has(compactNoSpace)) return true;
+  return false;
+}
+
+function unwrapNestedHandoffPrompt(text = "") {
+  const str = String(text || "").trim();
+  if (!/^#\s*Smart Handoff\b/i.test(str)) return str;
+  const objMatch = str.match(/##\s*1\.\s*(?:Current|Primary)\s+Objective[\s\S]*?-\s+([^\n]+)/i);
+  if (objMatch && objMatch[1]) {
+    return objMatch[1].trim();
+  }
+  return str.slice(0, 180);
+}
+
+export function isEphemeralFilePath(filePath = "", workspace = "") {
+  const norm = String(filePath || "").replace(/\\/g, "/");
+  if (!norm) return true;
+  // Always exclude cross-session Antigravity brain/scratch artifacts & node_modules
+  if (/\/\.gemini\/antigravity(?:-cli)?\/brain\//i.test(norm)) return true;
+  if (/\/\.system_generated\//i.test(norm)) return true;
+  if (/\/node_modules\//i.test(norm)) return true;
+  // Only treat OS temp paths as ephemeral when they are OUTSIDE the active workspace
+  if (/^\/(?:tmp|private\/tmp|var\/folders)\//i.test(norm)) {
+    if (workspace) {
+      const wsNorm = path.resolve(workspace).replace(/\\/g, "/");
+      const fileNorm = path.isAbsolute(filePath) ? path.resolve(filePath).replace(/\\/g, "/") : norm;
+      if (fileNorm === wsNorm || fileNorm.startsWith(wsNorm + "/")) {
+        return false;
+      }
+      return true;
+    }
+    return false;
+  }
+  return false;
+}
+
+function extractKeyTerms(text = "") {
+  const terms = new Set();
+  const str = String(text || "").toLowerCase();
+  // Latin / identifier tokens (len >= 3)
+  for (const m of str.matchAll(/[a-z][a-z0-9_-]{2,}/g)) {
+    const tok = m[0];
+    if (tok.length >= 3 && !["the", "and", "for", "with", "this", "that", "from"].includes(tok)) {
+      terms.add(tok);
+    }
+  }
+  // CJK bigrams for Chinese/Japanese/Korean topic matching
+  const cjkRuns = str.match(/[\u4e00-\u9fff]{2,}/g) || [];
+  for (const run of cjkRuns) {
+    for (let i = 0; i < run.length - 1; i++) {
+      terms.add(run.slice(i, i + 2));
+    }
+  }
+  return terms;
+}
+
+function computeTermOverlap(aTerms, bTerms) {
+  if (!aTerms.size || !bTerms.size) return 0;
+  let shared = 0;
+  for (const t of aTerms) {
+    if (bTerms.has(t)) shared += 1;
+  }
+  return shared / Math.min(aTerms.size, bTerms.size);
+}
+
+const PROJECT_MARKERS = [
+  ".git",
+  "package.json",
+  "plugin.json",
+  "pyproject.toml",
+  "Cargo.toml",
+  "go.mod",
+  "pom.xml",
+];
+
+function findNearestProjectRoot(dirPath, stopAtDir = "") {
+  if (!dirPath) return "";
+  let cur = path.resolve(dirPath);
+  const stopNorm = stopAtDir ? path.resolve(stopAtDir) : "";
+  for (let depth = 0; depth < 8; depth++) {
+    try {
+      if (fs.existsSync(cur) && fs.statSync(cur).isDirectory()) {
+        for (const marker of PROJECT_MARKERS) {
+          if (fs.existsSync(path.join(cur, marker))) {
+            return cur;
+          }
+        }
+      }
+    } catch {}
+    if (stopNorm && cur === stopNorm) break;
+    const parent = path.dirname(cur);
+    if (!parent || parent === cur) break;
+    cur = parent;
+  }
+  return "";
+}
+
+export function inferActiveProjectDir(files = [], workspace = "") {
+  const projectFiles = (Array.isArray(files) ? files : []).filter((f) => !isEphemeralFilePath(f, workspace));
+  if (projectFiles.length === 0) return "";
+  const wsResolved = workspace ? path.resolve(workspace) : "";
+  const recent = projectFiles.slice(-12);
+
+  // Prefer files inside the workspace if any exist
+  const scoped = wsResolved
+    ? recent.filter((f) => {
+        const resolved = path.isAbsolute(f) ? path.resolve(f) : path.resolve(wsResolved, f);
+        return resolved === wsResolved || resolved.startsWith(wsResolved + path.sep);
+      })
+    : [];
+  const pool = scoped.length > 0 ? scoped : recent;
+
+  // Score candidate project roots (recent files get higher weight)
+  const rootWeights = new Map();
+  for (let i = 0; i < pool.length; i++) {
+    const rawFile = pool[i];
+    const absFile =
+      path.isAbsolute(rawFile) || !wsResolved
+        ? path.resolve(rawFile)
+        : path.resolve(wsResolved, rawFile);
+    const weight = i + 1;
+    let root = findNearestProjectRoot(path.dirname(absFile), wsResolved);
+    if (!root && wsResolved && absFile.startsWith(wsResolved + path.sep)) {
+      const rel = path.relative(wsResolved, absFile);
+      const firstSeg = rel.split(path.sep)[0];
+      if (firstSeg && rel.includes(path.sep)) {
+        root = path.join(wsResolved, firstSeg);
+      } else {
+        root = wsResolved;
+      }
+    }
+    if (root) {
+      rootWeights.set(root, (rootWeights.get(root) || 0) + weight);
+    }
+  }
+
+  let bestRoot = "";
+  let bestScore = -1;
+  for (const [dir, score] of rootWeights.entries()) {
+    if (score > bestScore) {
+      bestScore = score;
+      bestRoot = dir;
+    }
+  }
+  return bestRoot;
+}
+
+export function extractAssistantSummary(rawContent = "") {
+  if (!rawContent || typeof rawContent !== "string") return "";
+  let text = rawContent
+    // Strip closed or unclosed <thinking> blocks
+    .replace(/<thinking>[\s\S]*?<\/thinking>/gi, "")
+    .replace(/<thinking>[\s\S]*$/gi, "")
+    // Strip fenced code blocks
+    .replace(/```[\s\S]*?```/g, "")
+    // Simplify markdown links [label](url) -> label
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    // Strip inline formatting noise
+    .replace(/[*_~]+/g, "")
+    .replace(/^#+\s*/gm, "")
+    .replace(/\p{Extended_Pictographic}/gu, "")
+    .trim();
+
+  if (!text) return "";
+
+  const rawLines = text
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^[-*•\d.)\s]+/, "").trim())
+    .filter((l) => l.length >= 6);
+
+  if (rawLines.length === 0) return "";
+
+  const picked = [];
+  let totalLen = 0;
+  for (const line of rawLines) {
+    // Skip section heading labels that carry no standalone content
+    if (/^(交付摘要|完成內容|驗證結果|summary|overview|deliverables)[:：]?$/i.test(line)) {
+      continue;
+    }
+    const cleanLine = line.replace(/\s+/g, " ").trim();
+    if (!cleanLine) continue;
+    if (picked.length > 0 && totalLen + cleanLine.length > 240) break;
+    picked.push(cleanLine);
+    totalLen += cleanLine.length;
+    if (picked.length >= 2 || totalLen >= 170) break;
+  }
+
+  if (picked.length === 0) return "";
+  const joined = picked.join(" ");
+  return joined.length > 240 ? joined.slice(0, 237) + "..." : joined;
 }
 
 export function formatTokensCompact(n) {
@@ -320,6 +782,84 @@ function summarizeToolCallHint(tc) {
   return str.length > 72 ? str.slice(0, 69) + "..." : str;
 }
 
+export function deriveCurrentFocus({
+  firstSubstantivePrompt = "",
+  substantivePrompts = [],
+  allPrompts = [],
+  activeProjectDir = "",
+  workspace = "",
+  userTurns = 0,
+  compactions = 0,
+  fallbackTitle = "",
+}) {
+  const cleanFirst = unwrapNestedHandoffPrompt(firstSubstantivePrompt || allPrompts[0] || "");
+  const subList = (Array.isArray(substantivePrompts) ? substantivePrompts : [])
+    .map(unwrapNestedHandoffPrompt)
+    .filter(Boolean);
+  const recentSub = subList.slice(-4);
+  const latestSub = recentSub[recentSub.length - 1] || "";
+
+  const wsResolved = workspace ? path.resolve(workspace) : "";
+  const projResolved = activeProjectDir ? path.resolve(activeProjectDir) : "";
+  const isSubProject = Boolean(projResolved && wsResolved && projResolved !== wsResolved);
+  const activeProjectName = projResolved ? path.basename(projResolved) : "";
+
+  const firstTerms = extractKeyTerms(cleanFirst);
+  const recentTerms = extractKeyTerms(recentSub.join(" "));
+  const overlap = computeTermOverlap(firstTerms, recentTerms);
+
+  const firstLower = cleanFirst.toLowerCase();
+  const projectUnmentionedInFirst = Boolean(
+    isSubProject &&
+      activeProjectName &&
+      activeProjectName.length >= 3 &&
+      !firstLower.includes(activeProjectName.toLowerCase())
+  );
+
+  const topicShifted = Boolean(
+    latestSub &&
+      latestSub !== cleanFirst &&
+      ((userTurns >= 6 && overlap < 0.15) ||
+        (compactions >= 1 && userTurns >= 5 && overlap < 0.25) ||
+        (projectUnmentionedInFirst && userTurns >= 4))
+  );
+
+  let objective = "";
+  if (topicShifted) {
+    // Pick the most descriptive recent directive (prefer the latest substantive directive;
+    // if it's brief, pair with the preceding substantive directive for fuller context).
+    let focusCore = latestSub;
+    if (focusCore.length < 28 && recentSub.length >= 2) {
+      const prevSub = recentSub[recentSub.length - 2];
+      if (prevSub && prevSub !== focusCore) {
+        focusCore = `${prevSub} -> ${focusCore}`;
+      }
+    }
+    if (focusCore.length > 200) focusCore = focusCore.slice(0, 197) + "...";
+    objective =
+      isSubProject && activeProjectName
+        ? `Active project \`${activeProjectName}\` — ${focusCore}`
+        : focusCore;
+  } else {
+    const base = cleanFirst || latestSub || fallbackTitle || "Continue ongoing task";
+    const clipped = base.length > 200 ? base.slice(0, 197) + "..." : base;
+    objective =
+      isSubProject &&
+      activeProjectName &&
+      !clipped.toLowerCase().includes(activeProjectName.toLowerCase())
+        ? `\`${activeProjectName}\`: ${clipped}`
+        : clipped;
+  }
+
+  return {
+    objective,
+    topicShifted,
+    activeProjectDir: projResolved,
+    activeProjectName,
+    initialTopic: cleanFirst ? (cleanFirst.length > 120 ? cleanFirst.slice(0, 117) + "..." : cleanFirst) : "",
+  };
+}
+
 /**
  * Analyze a real Antigravity `transcript.jsonl` file.
  * Safely handles missing/empty files or truncated JSON lines.
@@ -356,7 +896,15 @@ export function analyzeTranscript(transcriptPath, conversationId = "", settingsI
     turns: [],
     topCulprits: [],
     touchedFiles: [],
+    pathHints: [],
     recentUserPrompts: [],
+    substantiveUserPrompts: [],
+    substantiveAfterCompaction: [],
+    firstSubstantivePrompt: "",
+    lastAssistantSummary: "",
+    latestDirectiveAnswered: false,
+    activeProjectDir: "",
+    currentFocus: null,
     lastCompactionStep: -1,
   };
 
@@ -384,8 +932,18 @@ export function analyzeTranscript(transcriptPath, conversationId = "", settingsI
   const lines = raw.split(/\r?\n/);
   const turns = [];
   const culprits = [];
-  const touchedFilesSet = new Set();
+  // Keep touched files ordered by latest modification (delete + set refreshes recency)
+  const touchedFilesMap = new Map();
+  const pathHintsSet = new Set();
+  const addPathHint = (candidate) => {
+    if (!candidate || typeof candidate !== "string" || pathHintsSet.size >= 16) return;
+    const cleaned = candidate.replace(/^["'`]|["'`]$/g, "").trim();
+    if (!cleaned || isSystemPathHint(cleaned)) return;
+    pathHintsSet.add(cleaned);
+  };
   const userPrompts = [];
+  const substantivePrompts = [];
+  let substantiveAfterCompaction = [];
 
   let currentTurn = null;
   let compactions = 0;
@@ -405,6 +963,9 @@ export function analyzeTranscript(transcriptPath, conversationId = "", settingsI
   let model = "";
   let lastUpdatedAt = stat ? stat.mtime.toISOString() : null;
   let justCompacted = false;
+  let lastUserStepIndex = -1;
+  let lastAssistantSummary = "";
+  let lastAssistantContentStepIndex = -1;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -431,6 +992,7 @@ export function analyzeTranscript(transcriptPath, conversationId = "", settingsI
       compactions += 1;
       lastCompactionStep = stepIndex;
       justCompacted = true;
+      substantiveAfterCompaction = [];
       const ckTokens = (Number(rec.input_tokens) || 0) + (Number(rec.cache_read_tokens) || 0);
       if (ckTokens > peakCtxTokens) peakCtxTokens = ckTokens;
       if (currentTurn) {
@@ -449,7 +1011,14 @@ export function analyzeTranscript(transcriptPath, conversationId = "", settingsI
           ? cleaned.slice(0, 93) + "..."
           : cleaned
         : "(attachment / action)";
-      if (cleaned) userPrompts.push(cleaned);
+      if (cleaned) {
+        userPrompts.push(cleaned);
+        if (!isLowSignalPrompt(cleaned)) {
+          substantivePrompts.push(cleaned);
+          if (compactions > 0) substantiveAfterCompaction.push(cleaned);
+        }
+      }
+      lastUserStepIndex = stepIndex;
 
       currentTurn = {
         turnIndex: turns.length + 1,
@@ -484,6 +1053,14 @@ export function analyzeTranscript(transcriptPath, conversationId = "", settingsI
       const out = Number(rec.output_tokens) || 0;
       const ctx = inp + cache;
       totalOutputTokens += out;
+
+      if (typeof rec.content === "string" && rec.content.trim()) {
+        const summary = extractAssistantSummary(rec.content);
+        if (summary) {
+          lastAssistantSummary = summary;
+          lastAssistantContentStepIndex = stepIndex;
+        }
+      }
 
       if (ctx > 0) {
         if (ctx > peakCtxTokens) peakCtxTokens = ctx;
@@ -543,11 +1120,36 @@ export function analyzeTranscript(transcriptPath, conversationId = "", settingsI
         }
         for (const c of calls) {
           const name = c?.name || "";
+          const args = c?.args && typeof c.args === "object" ? c.args : {};
+          const pathArg =
+            args.Path ||
+            args.path ||
+            args.AbsolutePath ||
+            args.SearchPath ||
+            args.DirectoryPath ||
+            args.Cwd ||
+            args.cwd ||
+            "";
+          if (pathArg && typeof pathArg === "string") {
+            addPathHint(pathArg);
+          }
+          if (pathHintsSet.size < 16 && typeof args.CommandLine === "string") {
+            const cmdPaths = args.CommandLine.match(/(?:\/[A-Za-z0-9._\u4e00-\u9fff-]+){2,}/g);
+            if (cmdPaths) {
+              for (const cp of cmdPaths) {
+                if (pathHintsSet.size >= 16) break;
+                addPathHint(cp);
+              }
+            }
+          }
           if (name === "write_file" || name === "edit_file") {
-            const p = c?.args?.Path || c?.args?.path;
+            const p = args.Path || args.path;
             if (p && typeof p === "string") {
               const cleanedPath = p.replace(/^"|"$/g, "").trim();
-              if (cleanedPath) touchedFilesSet.add(cleanedPath);
+              if (cleanedPath) {
+                touchedFilesMap.delete(cleanedPath);
+                touchedFilesMap.set(cleanedPath, stepIndex);
+              }
             }
           }
         }
@@ -600,7 +1202,20 @@ export function analyzeTranscript(transcriptPath, conversationId = "", settingsI
     .sort((a, b) => b.deltaTokens - a.deltaTokens)
     .slice(0, 5);
 
+  const allTouchedFiles = Array.from(touchedFilesMap.keys());
   const firstPrompt = userPrompts[0] || "";
+  const firstSubstantivePrompt = substantivePrompts[0] || firstPrompt;
+  const activeProjectDir = inferActiveProjectDir(allTouchedFiles);
+  const currentFocus = deriveCurrentFocus({
+    firstSubstantivePrompt,
+    substantivePrompts,
+    allPrompts: userPrompts,
+    activeProjectDir,
+    userTurns: turns.length,
+    compactions,
+    fallbackTitle: firstPrompt,
+  });
+
   const title = firstPrompt
     ? firstPrompt.length > 56
       ? firstPrompt.slice(0, 53) + "..."
@@ -610,6 +1225,9 @@ export function analyzeTranscript(transcriptPath, conversationId = "", settingsI
       : "Untitled Conversation";
 
   const contextWindowTokens = inferModelContextWindow(model, settings.contextWindowTokens);
+  const latestDirectiveAnswered = Boolean(
+    lastAssistantSummary && lastAssistantContentStepIndex > lastUserStepIndex
+  );
 
   return {
     conversationId: conversationId || "",
@@ -635,30 +1253,46 @@ export function analyzeTranscript(transcriptPath, conversationId = "", settingsI
     lastUpdatedAt,
     turns,
     topCulprits,
-    touchedFiles: Array.from(touchedFilesSet).slice(-16),
+    touchedFiles: allTouchedFiles.slice(-16),
+    pathHints: Array.from(pathHintsSet),
     recentUserPrompts: userPrompts.slice(-5),
+    substantiveUserPrompts: substantivePrompts.slice(-8),
+    substantiveAfterCompaction: substantiveAfterCompaction.slice(-6),
+    firstSubstantivePrompt,
+    lastAssistantSummary,
+    latestDirectiveAnswered,
+    activeProjectDir,
+    currentFocus,
     lastCompactionStep,
   };
 }
 
-/**
- * Safe read-only git status & diff summary for Smart Handoff.
- */
-export function readGitSummary(workspace) {
-  if (!workspace || !fs.existsSync(workspace)) return null;
+function readGitSummaryInDir(dirPath) {
+  if (!dirPath || !fs.existsSync(dirPath)) return null;
   try {
     const inside = execFileSync("git", ["rev-parse", "--is-inside-work-tree"], {
-      cwd: workspace,
+      cwd: dirPath,
       encoding: "utf8",
       timeout: 2000,
       stdio: ["ignore", "pipe", "ignore"],
     }).trim();
     if (inside !== "true") return null;
 
+    let repoRoot = path.resolve(dirPath);
+    try {
+      const top = execFileSync("git", ["rev-parse", "--show-toplevel"], {
+        cwd: dirPath,
+        encoding: "utf8",
+        timeout: 2000,
+        stdio: ["ignore", "pipe", "ignore"],
+      }).trim();
+      if (top) repoRoot = path.resolve(top);
+    } catch {}
+
     let branch = "HEAD";
     try {
       branch = execFileSync("git", ["symbolic-ref", "--short", "HEAD"], {
-        cwd: workspace,
+        cwd: repoRoot,
         encoding: "utf8",
         timeout: 2000,
         stdio: ["ignore", "pipe", "ignore"],
@@ -666,7 +1300,7 @@ export function readGitSummary(workspace) {
     } catch {
       try {
         branch = execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
-          cwd: workspace,
+          cwd: repoRoot,
           encoding: "utf8",
           timeout: 2000,
           stdio: ["ignore", "pipe", "ignore"],
@@ -677,21 +1311,21 @@ export function readGitSummary(workspace) {
     let status = [];
     try {
       status = execFileSync("git", ["status", "--short"], {
-        cwd: workspace,
+        cwd: repoRoot,
         encoding: "utf8",
         timeout: 2500,
         stdio: ["ignore", "pipe", "ignore"],
       })
-        .trim()
-        .split("\n")
-        .filter(Boolean)
+        .replace(/\r?\n$/, "")
+        .split(/\r?\n/)
+        .filter((l) => l.trim().length > 0)
         .slice(0, 20);
     } catch {}
 
     let diffStat = [];
     try {
       diffStat = execFileSync("git", ["diff", "--stat"], {
-        cwd: workspace,
+        cwd: repoRoot,
         encoding: "utf8",
         timeout: 2500,
         stdio: ["ignore", "pipe", "ignore"],
@@ -702,18 +1336,66 @@ export function readGitSummary(workspace) {
         .slice(0, 15);
     } catch {}
 
-    return { branch, status, diffStat };
+    let recentCommits = [];
+    try {
+      recentCommits = execFileSync("git", ["log", "-n", "3", "--oneline"], {
+        cwd: repoRoot,
+        encoding: "utf8",
+        timeout: 2500,
+        stdio: ["ignore", "pipe", "ignore"],
+      })
+        .trim()
+        .split("\n")
+        .filter(Boolean)
+        .slice(0, 3);
+    } catch {}
+
+    return {
+      repoRoot,
+      branch,
+      status,
+      diffStat,
+      recentCommits,
+      isClean: status.length === 0 && diffStat.length === 0,
+    };
   } catch {
     return null;
   }
 }
 
+/**
+ * Safe read-only git status, diff & recent commits summary for Smart Handoff.
+ * Automatically discovers nested active project repositories inside a multi-project workspace.
+ */
+export function readGitSummary(workspace, preferredDir = "") {
+  const candidates = [];
+  if (preferredDir) candidates.push(path.resolve(preferredDir));
+  if (workspace) candidates.push(path.resolve(workspace));
+  const seen = new Set();
+  for (const dir of candidates) {
+    if (!dir || seen.has(dir)) continue;
+    seen.add(dir);
+    const info = readGitSummaryInDir(dir);
+    if (info) return info;
+  }
+  return null;
+}
+
 export function buildCompactCommand(analysis) {
-  const focus =
-    analysis?.recentUserPrompts?.length > 0
-      ? analysis.recentUserPrompts[analysis.recentUserPrompts.length - 1].slice(0, 72)
-      : analysis?.title || "current active implementation";
-  const cleanFocus = focus.replace(/[\r\n`]+/g, " ").trim();
+  const substantive = Array.isArray(analysis?.substantiveUserPrompts)
+    ? analysis.substantiveUserPrompts
+    : [];
+  const rawRecent = Array.isArray(analysis?.recentUserPrompts)
+    ? analysis.recentUserPrompts.filter((p) => !isLowSignalPrompt(p))
+    : [];
+  const pick =
+    substantive[substantive.length - 1] ||
+    rawRecent[rawRecent.length - 1] ||
+    analysis?.currentFocus?.objective ||
+    analysis?.recentUserPrompts?.[analysis.recentUserPrompts.length - 1] ||
+    analysis?.title ||
+    "current active implementation";
+  const cleanFocus = String(pick).replace(/[\r\n`]+/g, " ").trim().slice(0, 72);
   return `/compact Keep only decisions, modified files, and remaining steps for: ${cleanFocus}`;
 }
 
@@ -732,36 +1414,117 @@ export function buildHandoffDraft({
   lines.push("# Smart Handoff — Continue in Fresh Context");
   lines.push("");
 
-  if (includeGoal) {
-    lines.push("## 1. Primary Objective");
-    lines.push(`- ${a.title || "Continue ongoing task"}`);
-    if (workspace) lines.push(`- Workspace: \`${workspace}\``);
-    lines.push("");
-  }
+  const rawFiles = Array.isArray(a.touchedFiles) ? a.touchedFiles : [];
+  const projectFiles = rawFiles.filter((f) => !isEphemeralFilePath(f, workspace));
+  const effectiveFiles = projectFiles.length > 0 ? projectFiles : rawFiles;
+  const activeProjectDir =
+    inferActiveProjectDir(effectiveFiles, workspace) || a.activeProjectDir || "";
 
-  if (includeRecentRequests && Array.isArray(a.recentUserPrompts) && a.recentUserPrompts.length > 0) {
-    lines.push("## 2. Recent User Directives");
-    const uniqueRecent = a.recentUserPrompts.slice(-4);
-    for (const req of uniqueRecent) {
-      const trimmed = req.length > 180 ? req.slice(0, 177) + "..." : req;
-      lines.push(`- ${trimmed}`);
+  // Re-evaluate focus with workspace context so nested project detection is exact
+  const substantiveList =
+    Array.isArray(a.substantiveUserPrompts) && a.substantiveUserPrompts.length > 0
+      ? a.substantiveUserPrompts
+      : Array.isArray(a.recentUserPrompts)
+        ? a.recentUserPrompts.filter((p) => !isLowSignalPrompt(p))
+        : [];
+  const focus = deriveCurrentFocus({
+    firstSubstantivePrompt: a.firstSubstantivePrompt || a.title || "",
+    substantivePrompts: substantiveList,
+    allPrompts: Array.isArray(a.recentUserPrompts) ? a.recentUserPrompts : [],
+    activeProjectDir,
+    workspace,
+    userTurns: Number(a.userTurns) || 0,
+    compactions: Number(a.compactions) || 0,
+    fallbackTitle: a.title || "",
+  });
+
+  if (includeGoal) {
+    lines.push("## 1. Current Objective");
+    lines.push(`- ${focus.objective || a.title || "Continue ongoing task"}`);
+    if (activeProjectDir && (!workspace || path.resolve(activeProjectDir) !== path.resolve(workspace))) {
+      lines.push(`- Active Project: \`${activeProjectDir}\``);
+    }
+    if (workspace) {
+      lines.push(`- Workspace: \`${workspace}\``);
+    }
+    if (a.lastAssistantSummary) {
+      lines.push(`- Latest Completed Status: ${a.lastAssistantSummary}`);
     }
     lines.push("");
   }
 
-  if (includeFiles && Array.isArray(a.touchedFiles) && a.touchedFiles.length > 0) {
+  if (includeRecentRequests) {
+    const postCompaction =
+      focus.topicShifted &&
+      Array.isArray(a.substantiveAfterCompaction) &&
+      a.substantiveAfterCompaction.length > 0
+        ? a.substantiveAfterCompaction
+        : null;
+    const sourcePrompts =
+      postCompaction ||
+      (substantiveList.length > 0
+        ? substantiveList
+        : Array.isArray(a.recentUserPrompts)
+          ? a.recentUserPrompts
+          : []);
+    // Deduplicate while keeping latest occurrence order
+    const deduped = [];
+    for (const req of sourcePrompts) {
+      const cleaned = unwrapNestedHandoffPrompt(req);
+      if (!cleaned) continue;
+      const existingIdx = deduped.indexOf(cleaned);
+      if (existingIdx !== -1) deduped.splice(existingIdx, 1);
+      deduped.push(cleaned);
+    }
+    const staleFirst = focus.topicShifted
+      ? unwrapNestedHandoffPrompt(a.firstSubstantivePrompt || "")
+      : "";
+    const filteredDirectives =
+      staleFirst && deduped.length > 1 ? deduped.filter((d) => d !== staleFirst) : deduped;
+    const recentDirectives = filteredDirectives.slice(-4);
+    if (recentDirectives.length > 0) {
+      lines.push("## 2. Recent User Directives");
+      for (const req of recentDirectives) {
+        const trimmed = req.length > 180 ? req.slice(0, 177) + "..." : req;
+        lines.push(`- ${trimmed}`);
+      }
+      lines.push("");
+    }
+  }
+
+  if (includeFiles && effectiveFiles.length > 0) {
     lines.push("## 3. Key Modified Files");
-    for (const f of a.touchedFiles.slice(-12)) {
-      lines.push(`- \`${f}\``);
+    const baseDir = activeProjectDir || workspace || "";
+    const baseResolved = baseDir ? path.resolve(baseDir) : "";
+    for (const f of effectiveFiles.slice(-12)) {
+      let displayPath = f;
+      if (baseResolved && path.isAbsolute(f)) {
+        const resolvedF = path.resolve(f);
+        if (resolvedF.startsWith(baseResolved + path.sep)) {
+          displayPath = path.relative(baseResolved, resolvedF);
+        }
+      }
+      lines.push(`- \`${displayPath}\``);
     }
     lines.push("");
   }
 
   let gitInfo = null;
-  if (includeGit && workspace) {
-    gitInfo = readGitSummary(workspace);
-    if (gitInfo && (gitInfo.status.length > 0 || gitInfo.diffStat.length > 0)) {
+  if (includeGit && (workspace || activeProjectDir)) {
+    gitInfo = readGitSummary(workspace, activeProjectDir);
+    if (
+      gitInfo &&
+      (gitInfo.status.length > 0 ||
+        gitInfo.diffStat.length > 0 ||
+        (Array.isArray(gitInfo.recentCommits) && gitInfo.recentCommits.length > 0))
+    ) {
       lines.push(`## 4. Workspace Git Snapshot (branch: \`${gitInfo.branch}\`)`);
+      if (gitInfo.repoRoot && workspace && path.resolve(gitInfo.repoRoot) !== path.resolve(workspace)) {
+        lines.push(`Repo: \`${gitInfo.repoRoot}\``);
+      }
+      if (gitInfo.isClean) {
+        lines.push("Working tree clean (no uncommitted changes).");
+      }
       if (gitInfo.status.length > 0) {
         lines.push("```");
         lines.push(...gitInfo.status);
@@ -771,6 +1534,12 @@ export function buildHandoffDraft({
         lines.push("Diff stat:");
         lines.push("```");
         lines.push(...gitInfo.diffStat);
+        lines.push("```");
+      }
+      if (Array.isArray(gitInfo.recentCommits) && gitInfo.recentCommits.length > 0) {
+        lines.push("Recent commits:");
+        lines.push("```");
+        lines.push(...gitInfo.recentCommits);
         lines.push("```");
       }
       lines.push("");
@@ -796,9 +1565,15 @@ export function buildHandoffDraft({
     lines.push("");
   }
 
-  lines.push(
-    "Please inspect the modified files above first, confirm current status briefly, and continue directly from the latest directive without repeating completed work."
-  );
+  if (a.latestDirectiveAnswered) {
+    lines.push(
+      "The latest directive above was already addressed in the prior session (see Latest Completed Status and Git Snapshot). Please verify the current state briefly and ask what to tackle next without repeating completed work."
+    );
+  } else {
+    lines.push(
+      "Please inspect the modified files above first, confirm current status briefly, and continue directly from the latest directive without repeating completed work."
+    );
+  }
 
   const prompt = lines.join("\n").trim();
   const estimatedPromptTokens = Math.max(120, Math.round(prompt.length / 3.4));
@@ -810,6 +1585,7 @@ export function buildHandoffDraft({
     estimatedPromptTokens,
     estimatedSavedTokens,
     gitInfo,
+    focus,
     compactCommand: buildCompactCommand(a),
   };
 }
@@ -860,6 +1636,16 @@ export class ContextDockManager {
             path.join(os.homedir(), ".gemini", "antigravity", "brain"),
             path.join(os.homedir(), ".gemini", "antigravity-cli", "brain"),
           ];
+    this.annotationsDirs = Array.isArray(options.annotationsDirs)
+      ? options.annotationsDirs
+      : process.env.CONTEXT_DOCK_ANNOTATIONS_DIR
+        ? [process.env.CONTEXT_DOCK_ANNOTATIONS_DIR]
+        : this.brainDirs.map((b) => path.join(path.dirname(b), "annotations"));
+    this.projectsDirs = Array.isArray(options.projectsDirs)
+      ? options.projectsDirs
+      : process.env.CONTEXT_DOCK_PROJECTS_DIR
+        ? [process.env.CONTEXT_DOCK_PROJECTS_DIR]
+        : [path.join(os.homedir(), ".gemini", "config", "projects")];
   }
 
   getSettingsPath() {
@@ -901,17 +1687,224 @@ export class ContextDockManager {
     };
   }
 
-  recordSessionActivity({ conversationId = "", transcriptPath = "", workspace = "" } = {}) {
+  readAnnotationsIndex() {
+    const annotationsMap = new Map();
+    const sideQuestionIds = new Set();
+    for (const dir of this.annotationsDirs) {
+      if (!dir || !fs.existsSync(dir)) continue;
+      let files;
+      try {
+        files = fs.readdirSync(dir);
+      } catch {
+        continue;
+      }
+      for (const f of files) {
+        if (!f.endsWith(".pbtxt")) continue;
+        const cid = f.slice(0, -6);
+        if (!cid || annotationsMap.has(cid)) continue;
+        try {
+          const raw = fs.readFileSync(path.join(dir, f), "utf8");
+          const parsed = parsePbtxtAnnotation(raw);
+          annotationsMap.set(cid, parsed);
+          for (const sqId of parsed.sideQuestionIds) {
+            sideQuestionIds.add(sqId);
+          }
+        } catch {}
+      }
+    }
+    return { annotationsMap, sideQuestionIds };
+  }
+
+  collectSubagentIds() {
+    const subagentIds = new Set();
+    for (const root of this.brainDirs) {
+      if (!root || !fs.existsSync(root)) continue;
+      let dirs;
+      try {
+        dirs = fs.readdirSync(root, { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      for (const d of dirs) {
+        if (!d.isDirectory()) continue;
+        const subDir = path.join(root, d.name, ".system_generated", "subagents");
+        if (!fs.existsSync(subDir)) continue;
+        try {
+          for (const sf of fs.readdirSync(subDir)) {
+            if (sf.endsWith(".json")) {
+              subagentIds.add(sf.slice(0, -5));
+            }
+          }
+        } catch {}
+      }
+    }
+    return subagentIds;
+  }
+
+  collectEnvironmentMetadata() {
+    const projectsIndex = loadProjectsIndex(this.projectsDirs);
+    const { annotationsMap, sideQuestionIds } = this.readAnnotationsIndex();
+    const subagentIds = this.collectSubagentIds();
+    return { projectsIndex, annotationsMap, sideQuestionIds, subagentIds };
+  }
+
+  extractRootsWorkspaces(mcpRoots = []) {
+    const paths = [];
+    if (!Array.isArray(mcpRoots)) return paths;
+    for (const r of mcpRoots) {
+      const uri = typeof r === "string" ? r : r?.uri;
+      if (!uri) continue;
+      const p = uri.startsWith("file://") ? fileUriToPath(uri) : path.resolve(uri);
+      if (p && fs.existsSync(p) && !paths.includes(p)) {
+        paths.push(p);
+      }
+    }
+    return paths;
+  }
+
+  peekTranscriptPathHints(transcriptPath) {
+    if (!transcriptPath || !fs.existsSync(transcriptPath)) return [];
+    const hints = [];
+    const seen = new Set();
+    let fd = -1;
+    try {
+      const stat = fs.statSync(transcriptPath);
+      const chunkSize = Math.min(stat.size, 65536);
+      if (chunkSize <= 0) return [];
+      fd = fs.openSync(transcriptPath, "r");
+      const buf = Buffer.allocUnsafe(chunkSize);
+      fs.readSync(fd, buf, 0, chunkSize, 0);
+      const text = buf.toString("utf8");
+      for (const m of text.matchAll(/(?:\/[A-Za-z0-9._\u4e00-\u9fff-]+){2,}/g)) {
+        const candidate = m[0];
+        if (!candidate || seen.has(candidate) || isSystemPathHint(candidate)) continue;
+        seen.add(candidate);
+        hints.push(candidate);
+        if (hints.length >= 12) break;
+      }
+    } catch {
+      return [];
+    } finally {
+      if (fd >= 0) {
+        try {
+          fs.closeSync(fd);
+        } catch {}
+      }
+    }
+    return hints;
+  }
+
+  inferProjectInfo({
+    projectId = "",
+    workspace = "",
+    touchedFiles = [],
+    pathHints = [],
+    projectsIndex = null,
+  } = {}) {
+    const idx = projectsIndex || loadProjectsIndex(this.projectsDirs);
+    if (projectId && idx.byId.has(projectId)) {
+      const p = idx.byId.get(projectId);
+      return {
+        projectId: p.id,
+        projectName: p.name,
+        isSidecar: p.isSidecar,
+        workspace: workspace || p.folders[0] || "",
+      };
+    }
+
+    if (workspace) {
+      const matched = matchProjectByPath(idx, workspace);
+      if (matched) {
+        return {
+          projectId: matched.id,
+          projectName: matched.name,
+          isSidecar: matched.isSidecar,
+          workspace: path.resolve(workspace),
+        };
+      }
+    }
+
+    // Infer from touched files (most recent first) and tool path hints
+    const votes = new Map();
+    const scorePath = (rawPath, weight) => {
+      if (!rawPath || typeof rawPath !== "string" || isSystemPathHint(rawPath)) return;
+      const matched = matchProjectByPath(idx, rawPath);
+      if (!matched) return;
+      const key = matched.id || matched.folderPath;
+      const prev = votes.get(key) || { matched, score: 0 };
+      prev.score += weight;
+      votes.set(key, prev);
+    };
+
+    const files = Array.isArray(touchedFiles) ? touchedFiles : [];
+    for (let i = 0; i < files.length; i++) {
+      scorePath(files[i], i + 2);
+    }
+    const hints = Array.isArray(pathHints) ? pathHints : [];
+    for (let i = 0; i < hints.length; i++) {
+      scorePath(hints[i], 1);
+    }
+
+    let best = null;
+    for (const v of votes.values()) {
+      if (!best || v.score > best.score) best = v;
+    }
+    if (best) {
+      return {
+        projectId: best.matched.id,
+        projectName: best.matched.name,
+        isSidecar: best.matched.isSidecar,
+        workspace: workspace || best.matched.folderPath || "",
+      };
+    }
+
+    if (workspace) {
+      return {
+        projectId: "",
+        projectName: path.basename(path.resolve(workspace)),
+        isSidecar: isScratchWorkspacePath(workspace),
+        workspace: path.resolve(workspace),
+      };
+    }
+
+    return { projectId: "", projectName: "", isSidecar: false, workspace: "" };
+  }
+
+  recordSessionActivity({
+    conversationId = "",
+    transcriptPath = "",
+    workspace = "",
+    projectId = "",
+  } = {}) {
     if (!conversationId && !transcriptPath && !workspace) return null;
     const state = this.getActiveSessionData();
     const now = new Date().toISOString();
     const prev = conversationId && state.sessions[conversationId] ? state.sessions[conversationId] : {};
+    const effectiveProjectId = projectId || prev.projectId || process.env.ANTIGRAVITY_PROJECT_ID || "";
+    const effectiveWorkspace = workspace || prev.workspace || "";
+
+    const projectsIndex = loadProjectsIndex(this.projectsDirs);
+    const projInfo = this.inferProjectInfo({
+      projectId: effectiveProjectId,
+      workspace: effectiveWorkspace,
+      projectsIndex,
+    });
+    const subagentIds = conversationId ? this.collectSubagentIds() : new Set();
+    const isSubagent = Boolean(conversationId && subagentIds.has(conversationId));
+    const isBackground = Boolean(
+      isSubagent || projInfo.isSidecar || isScratchWorkspacePath(effectiveWorkspace)
+    );
+
     const entry = {
       conversationId: conversationId || prev.conversationId || "",
       transcriptPath: transcriptPath || prev.transcriptPath || "",
-      workspace: workspace || prev.workspace || "",
+      workspace: effectiveWorkspace || projInfo.workspace || "",
+      projectId: projInfo.projectId || effectiveProjectId || "",
+      projectName: projInfo.projectName || prev.projectName || "",
+      isBackground,
       updatedAt: now,
     };
+
     if (entry.conversationId) {
       state.sessions[entry.conversationId] = entry;
       // Keep most recent 40 tracked sessions
@@ -927,7 +1920,15 @@ export class ContextDockManager {
           .forEach((k) => delete state.sessions[k]);
       }
     }
-    state.active = entry;
+
+    // Never let background sidecar automations or subagents hijack the user's active conversation
+    const prevActiveBg = Boolean(
+      state.active?.isBackground || isScratchWorkspacePath(state.active?.workspace || "")
+    );
+    if (!isBackground || !state.active || prevActiveBg) {
+      state.active = entry;
+    }
+
     atomicWriteJson(this.getActiveSessionPath(), state);
     return entry;
   }
@@ -949,17 +1950,8 @@ export class ContextDockManager {
     if (explicitWorkspace && fs.existsSync(explicitWorkspace)) {
       return path.resolve(explicitWorkspace);
     }
-    if (Array.isArray(mcpRoots)) {
-      for (const r of mcpRoots) {
-        const uri = typeof r === "string" ? r : r?.uri;
-        if (uri && uri.startsWith("file://")) {
-          try {
-            const p = decodeURIComponent(new URL(uri).pathname);
-            if (fs.existsSync(p)) return p;
-          } catch {}
-        }
-      }
-    }
+    const rootPaths = this.extractRootsWorkspaces(mcpRoots);
+    if (rootPaths.length > 0) return rootPaths[0];
     const state = this.getActiveSessionData();
     if (conversationId && state.sessions?.[conversationId]?.workspace) {
       const w = state.sessions[conversationId].workspace;
@@ -971,30 +1963,77 @@ export class ContextDockManager {
     return "";
   }
 
-  listRecentConversations(limit = 20, settingsInput = null) {
-    const settings = settingsInput ? normalizeSettings(settingsInput) : this.getSettings();
-    const trackedState = this.getActiveSessionData();
+  gatherSessionCandidates(trackedState, envMeta) {
+    const { projectsIndex, annotationsMap, sideQuestionIds, subagentIds } = envMeta;
     const candidates = new Map();
 
-    // 1. Add tracked sessions first
+    const addCandidate = (cid, tp, trackedInfo = null) => {
+      if (!cid || !tp || !fs.existsSync(tp)) return;
+      let st;
+      try {
+        st = fs.statSync(tp);
+      } catch {
+        return;
+      }
+      const ann = annotationsMap.get(cid) || null;
+      const hookTimeMs = trackedInfo?.updatedAt ? Date.parse(trackedInfo.updatedAt) || 0 : 0;
+      const viewTimeMs = ann?.lastUserViewMs || 0;
+      const isSubagent = subagentIds.has(cid);
+      const isSideQuestion = sideQuestionIds.has(cid);
+      const isArchived = Boolean(ann?.archived);
+      const isPinned = Boolean(ann?.pinned);
+
+      const projInfo = this.inferProjectInfo({
+        projectId: trackedInfo?.projectId || "",
+        workspace: trackedInfo?.workspace || "",
+        projectsIndex,
+      });
+
+      const isSidecar = Boolean(
+        projInfo.isSidecar || trackedInfo?.isBackground || isScratchWorkspacePath(trackedInfo?.workspace || "")
+      );
+      // Background tasks do not compete with interactive focus unless the user explicitly viewed them
+      const isBackground = Boolean(
+        isSubagent || isSideQuestion || (isSidecar && viewTimeMs === 0)
+      );
+
+      candidates.set(cid, {
+        conversationId: cid,
+        transcriptPath: tp,
+        workspace: trackedInfo?.workspace || projInfo.workspace || "",
+        projectId: projInfo.projectId || trackedInfo?.projectId || "",
+        projectName: projInfo.projectName || trackedInfo?.projectName || "",
+        officialTitle: ann?.title || "",
+        isPinned,
+        isArchived,
+        isSubagent,
+        isSideQuestion,
+        isSidecar,
+        isBackground,
+        mtimeMs: st.mtimeMs,
+        viewTimeMs,
+        hookTimeMs,
+        focusTimeMs: isBackground ? 0 : Math.max(viewTimeMs, hookTimeMs),
+        activityMs: Math.max(viewTimeMs, hookTimeMs, st.mtimeMs),
+      });
+    };
+
+    // 1. Tracked sessions
     for (const [cid, info] of Object.entries(trackedState.sessions || {})) {
       const tp = info.transcriptPath || this.findTranscriptByConversationId(cid);
-      if (tp && fs.existsSync(tp)) {
-        try {
-          const st = fs.statSync(tp);
-          candidates.set(cid, {
-            conversationId: cid,
-            transcriptPath: tp,
-            workspace: info.workspace || "",
-            mtimeMs: st.mtimeMs,
-          });
-        } catch {}
-      }
+      if (tp) addCandidate(cid, tp, info);
     }
 
-    // 2. Scan local brain directories
+    // 2. Conversations with annotations (ensures recently viewed older threads are always included)
+    for (const cid of annotationsMap.keys()) {
+      if (candidates.has(cid)) continue;
+      const tp = this.findTranscriptByConversationId(cid);
+      if (tp) addCandidate(cid, tp, trackedState.sessions?.[cid] || null);
+    }
+
+    // 3. Scan local brain directories
     for (const root of this.brainDirs) {
-      if (!fs.existsSync(root)) continue;
+      if (!root || !fs.existsSync(root)) continue;
       let dirs;
       try {
         dirs = fs.readdirSync(root, { withFileTypes: true });
@@ -1007,30 +2046,98 @@ export class ContextDockManager {
         if (candidates.has(cid)) continue;
         const tp = path.join(root, cid, ".system_generated", "logs", "transcript.jsonl");
         if (!fs.existsSync(tp)) continue;
-        try {
-          const st = fs.statSync(tp);
-          candidates.set(cid, {
-            conversationId: cid,
-            transcriptPath: tp,
-            workspace: trackedState.sessions?.[cid]?.workspace || "",
-            mtimeMs: st.mtimeMs,
-          });
-        } catch {}
+        addCandidate(cid, tp, trackedState.sessions?.[cid] || null);
       }
     }
 
-    const sorted = Array.from(candidates.values())
-      .sort((a, b) => b.mtimeMs - a.mtimeMs)
-      .slice(0, Math.max(1, limit));
+    return candidates;
+  }
 
-    const activeCid = trackedState.active?.conversationId || sorted[0]?.conversationId || "";
+  enrichAnalysis(analysis, resolvedMeta = {}, envMeta = null) {
+    const meta = envMeta || this.collectEnvironmentMetadata();
+    const cid = analysis?.conversationId || resolvedMeta.conversationId || "";
+    const ann = cid ? meta.annotationsMap.get(cid) : null;
+    const projInfo = this.inferProjectInfo({
+      projectId: resolvedMeta.projectId || "",
+      workspace: resolvedMeta.workspace || "",
+      touchedFiles: analysis?.touchedFiles || [],
+      pathHints: analysis?.pathHints || [],
+      projectsIndex: meta.projectsIndex,
+    });
+    const officialTitle = resolvedMeta.officialTitle || ann?.title || "";
+    const isSubagent = Boolean(resolvedMeta.isSubagent || (cid && meta.subagentIds.has(cid)));
+    const isSideQuestion = Boolean(
+      resolvedMeta.isSideQuestion || (cid && meta.sideQuestionIds.has(cid))
+    );
+    const isSidecar = Boolean(resolvedMeta.isSidecar || projInfo.isSidecar);
+    const viewTimeMs = ann?.lastUserViewMs || resolvedMeta.viewTimeMs || 0;
+    const isBackground = Boolean(
+      isSubagent || isSideQuestion || (isSidecar && viewTimeMs === 0)
+    );
+    const effectiveTitle = officialTitle || analysis.title || "Untitled Conversation";
 
-    return sorted.map((c) => {
-      const a = analyzeTranscript(c.transcriptPath, c.conversationId, settings);
+    return {
+      ...analysis,
+      officialTitle,
+      title: effectiveTitle,
+      projectId: projInfo.projectId || resolvedMeta.projectId || "",
+      projectName: projInfo.projectName || resolvedMeta.projectName || "",
+      workspace: resolvedMeta.workspace || projInfo.workspace || "",
+      isPinned: Boolean(ann?.pinned || resolvedMeta.isPinned),
+      isArchived: Boolean(ann?.archived || resolvedMeta.isArchived),
+      isSubagent,
+      isSideQuestion,
+      isSidecar,
+      isBackground,
+      lastUserViewAt: viewTimeMs > 0 ? new Date(viewTimeMs).toISOString() : null,
+      selectionReason: resolvedMeta.selectionReason || "",
+    };
+  }
+
+  listRecentConversations(limit = 20, settingsInput = null, options = {}) {
+    const settings = settingsInput ? normalizeSettings(settingsInput) : this.getSettings();
+    const trackedState = this.getActiveSessionData();
+    const envMeta = options.envMeta || this.collectEnvironmentMetadata();
+    const candidates = this.gatherSessionCandidates(trackedState, envMeta);
+
+    const all = Array.from(candidates.values());
+    const interactive = [];
+    const background = [];
+    for (const c of all) {
+      if (c.isArchived) continue;
+      if (c.isBackground) background.push(c);
+      else interactive.push(c);
+    }
+
+    // Prioritize interactive conversations so subagents/automations never crowd out user threads
+    interactive.sort((a, b) => (b.focusTimeMs - a.focusTimeMs) || (b.activityMs - a.activityMs));
+    background.sort((a, b) => b.activityMs - a.activityMs);
+
+    const maxInteractive = Math.max(1, limit);
+    const pickedInteractive = interactive.slice(0, maxInteractive);
+    const includeBackground = options.includeBackground !== false;
+    const maxBg = includeBackground ? Math.min(8, Math.max(3, Math.floor(maxInteractive / 3))) : 0;
+    const picked = includeBackground
+      ? [...pickedInteractive, ...background.slice(0, maxBg)]
+      : pickedInteractive;
+
+    const autoActiveCid =
+      options.activeConversationId ||
+      pickedInteractive[0]?.conversationId ||
+      trackedState.active?.conversationId ||
+      picked[0]?.conversationId ||
+      "";
+
+    return picked.map((c) => {
+      const rawAnalysis = analyzeTranscript(c.transcriptPath, c.conversationId, settings);
+      const a = this.enrichAnalysis(rawAnalysis, c, envMeta);
       return {
         conversationId: c.conversationId,
         transcriptPath: c.transcriptPath,
-        workspace: c.workspace,
+        workspace: a.workspace,
+        projectId: a.projectId,
+        projectName: a.projectName,
+        officialTitle: a.officialTitle,
         title: a.title,
         score: a.score,
         band: a.band,
@@ -1040,40 +2147,161 @@ export class ContextDockManager {
         compactions: a.compactions,
         errorCount: a.errorCount,
         lastUpdatedAt: a.lastUpdatedAt,
-        isActive: c.conversationId === activeCid,
+        lastUserViewAt: a.lastUserViewAt,
+        isPinned: a.isPinned,
+        isBackground: a.isBackground,
+        isSubagent: a.isSubagent,
+        isSideQuestion: a.isSideQuestion,
+        isSidecar: a.isSidecar,
+        isActive: c.conversationId === autoActiveCid,
       };
     });
   }
 
-  resolveCurrentConversation(explicitConversationId = "", settingsInput = null) {
+  resolveCurrentConversation(
+    explicitConversationId = "",
+    settingsInput = null,
+    mcpRoots = [],
+    options = {}
+  ) {
     const settings = settingsInput ? normalizeSettings(settingsInput) : this.getSettings();
     const tracked = this.getActiveSessionData();
+    const envMeta = options.envMeta || this.collectEnvironmentMetadata();
+    const candidates = this.gatherSessionCandidates(tracked, envMeta);
 
+    const rootPaths = this.extractRootsWorkspaces(mcpRoots);
+    let currentRootProject = null;
+    if (rootPaths.length > 0) {
+      const matched = matchProjectByPath(envMeta.projectsIndex, rootPaths[0]);
+      currentRootProject = matched
+        ? { id: matched.id, name: matched.name, folderPath: matched.folderPath }
+        : { id: "", name: path.basename(rootPaths[0]), folderPath: rootPaths[0] };
+    }
+
+    // 1. Explicit conversationId always wins (user switched manually or /context passed an ID)
     if (explicitConversationId) {
+      const existing = candidates.get(explicitConversationId);
+      if (existing) {
+        return {
+          ...existing,
+          selectionReason: "explicit",
+          currentRootProject,
+        };
+      }
       const tp = this.findTranscriptByConversationId(explicitConversationId);
       if (tp) {
+        const ann = envMeta.annotationsMap.get(explicitConversationId);
         return {
           conversationId: explicitConversationId,
           transcriptPath: tp,
           workspace: tracked.sessions?.[explicitConversationId]?.workspace || "",
+          projectId: tracked.sessions?.[explicitConversationId]?.projectId || "",
+          projectName: tracked.sessions?.[explicitConversationId]?.projectName || "",
+          officialTitle: ann?.title || "",
+          isPinned: Boolean(ann?.pinned),
+          isBackground: false,
+          selectionReason: "explicit",
+          currentRootProject,
         };
       }
     }
 
-    if (tracked.active?.transcriptPath && fs.existsSync(tracked.active.transcriptPath)) {
-      return tracked.active;
-    }
+    const allCandidates = Array.from(candidates.values()).filter((c) => !c.isArchived);
+    const interactiveCandidates = allCandidates.filter((c) => !c.isBackground);
+    const pool = interactiveCandidates.length > 0 ? interactiveCandidates : allCandidates;
 
-    const recent = this.listRecentConversations(1, settings);
-    if (recent.length > 0) {
+    if (pool.length === 0) {
       return {
-        conversationId: recent[0].conversationId,
-        transcriptPath: recent[0].transcriptPath,
-        workspace: recent[0].workspace || "",
+        conversationId: "",
+        transcriptPath: "",
+        workspace: rootPaths[0] || "",
+        projectId: currentRootProject?.id || "",
+        projectName: currentRootProject?.name || "",
+        officialTitle: "",
+        isPinned: false,
+        isBackground: false,
+        selectionReason: "none",
+        currentRootProject,
       };
     }
 
-    return { conversationId: "", transcriptPath: "", workspace: "" };
+    // Lazy-infer project for top candidates lacking tracked workspace when mcpRoots scoping applies
+    const sortedByFocus = [...pool].sort(
+      (a, b) => (b.focusTimeMs - a.focusTimeMs) || (b.mtimeMs - a.mtimeMs)
+    );
+
+    if (rootPaths.length > 0) {
+      const topSlice = sortedByFocus.slice(0, 15);
+      for (const c of topSlice) {
+        if (!c.projectId && !c.workspace) {
+          const hints = this.peekTranscriptPathHints(c.transcriptPath);
+          const inferred = this.inferProjectInfo({
+            pathHints: hints,
+            projectsIndex: envMeta.projectsIndex,
+          });
+          if (inferred.projectId || inferred.workspace) {
+            c.projectId = inferred.projectId;
+            c.projectName = inferred.projectName;
+            c.workspace = inferred.workspace;
+            c.isSidecar = inferred.isSidecar;
+            if (inferred.isSidecar && c.viewTimeMs === 0) {
+              c.isBackground = true;
+            }
+          }
+        }
+      }
+
+      const matchesRoot = (c) => {
+        if (c.isBackground) return false;
+        if (currentRootProject?.id && c.projectId) {
+          return c.projectId === currentRootProject.id;
+        }
+        if (c.workspace) {
+          const cw = path.resolve(c.workspace);
+          return rootPaths.some((rp) => {
+            const matchedRoot = matchProjectByPath(envMeta.projectsIndex, rp);
+            const matchedCand = matchProjectByPath(envMeta.projectsIndex, cw);
+            if (matchedRoot?.id && matchedCand?.id) return matchedRoot.id === matchedCand.id;
+            return cw === rp;
+          });
+        }
+        return false;
+      };
+
+      const sameProject = topSlice.filter(matchesRoot);
+      if (sameProject.length > 0) {
+        const best = sameProject[0];
+        const reason =
+          best.viewTimeMs >= best.hookTimeMs && best.viewTimeMs > 0
+            ? "workspace_viewed"
+            : best.hookTimeMs > 0
+              ? "workspace_active"
+              : "workspace_recent";
+        return { ...best, selectionReason: reason, currentRootProject };
+      }
+    }
+
+    // Filter out any newly detected unviewed sidecars from peek
+    const cleanSorted = sortedByFocus.filter((c) => !c.isBackground);
+    const chosen = cleanSorted[0] || sortedByFocus[0];
+    let reason = "recent";
+    if (chosen.viewTimeMs > 0 && chosen.viewTimeMs >= chosen.hookTimeMs) {
+      reason = "viewed";
+    } else if (chosen.hookTimeMs > 0) {
+      reason = "active_hook";
+    } else if (
+      tracked.active?.conversationId &&
+      !tracked.active.isBackground &&
+      tracked.active.transcriptPath &&
+      fs.existsSync(tracked.active.transcriptPath)
+    ) {
+      const activeCand = candidates.get(tracked.active.conversationId);
+      if (activeCand && !activeCand.isBackground) {
+        return { ...activeCand, selectionReason: "active_hook", currentRootProject };
+      }
+    }
+
+    return { ...chosen, selectionReason: reason, currentRootProject };
   }
 
   /**
@@ -1089,10 +2317,12 @@ export class ContextDockManager {
       this.findTranscriptByConversationId(conversationId);
     const wsList = Array.isArray(payload.workspacePaths) ? payload.workspacePaths : [];
     const workspace = wsList[0] || payload.cwd || "";
+    const projectId =
+      payload.projectId || payload.project_id || process.env.ANTIGRAVITY_PROJECT_ID || "";
 
-    // Always keep active session tracking fresh
+    // Always keep active session tracking fresh (background automations never hijack active focus)
     if (conversationId || transcriptPath || workspace) {
-      this.recordSessionActivity({ conversationId, transcriptPath, workspace });
+      this.recordSessionActivity({ conversationId, transcriptPath, workspace, projectId });
     }
 
     // Only emit chat health bar on PostInvocation to prevent double-firing on Pre+Post

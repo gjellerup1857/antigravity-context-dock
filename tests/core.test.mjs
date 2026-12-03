@@ -12,8 +12,14 @@ import {
   analyzeTranscript,
   buildCompactChatMinimap,
   buildHandoffDraft,
+  decodePbtxtString,
+  extractAssistantSummary,
   hexToChatSymbol,
+  isLowSignalPrompt,
+  loadProjectsIndex,
+  matchProjectByPath,
   normalizeSettings,
+  parsePbtxtAnnotation,
 } from "../server/core.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -517,4 +523,424 @@ test("10. UI & Server enforce minimum 14px font size and zero pictographic emoji
 
   assert.deepEqual(sizeViolations, []);
   assert.deepEqual(emojiViolations, []);
+});
+
+test("11. Smart Handoff focuses on active topic, filters low-signal noise & scratch files, and captures completion status", () => {
+  const tmp = mkTmpDir("cd-handoff-focus-");
+  const ws = path.join(tmp, "workspace");
+  const subProj = path.join(ws, "widget-app");
+  fs.mkdirSync(path.join(subProj, "src"), { recursive: true });
+  fs.writeFileSync(path.join(subProj, "package.json"), '{"name":"widget-app"}\n', "utf8");
+  fs.writeFileSync(path.join(subProj, "src", "theme.css"), "body{}\n", "utf8");
+  fs.writeFileSync(path.join(subProj, "src", "card.js"), "export {};\n", "utf8");
+
+  const tp = path.join(tmp, "transcript.jsonl");
+  const scratchScript = "/Users/demo/.gemini/antigravity/brain/old-sess/scratch/capture.mjs";
+  writeJsonl(tp, [
+    {
+      step_index: 0,
+      type: "USER_INPUT",
+      content: "<USER_REQUEST>Search GitHub for two unrelated Rust parser crates</USER_REQUEST>",
+    },
+    {
+      step_index: 1,
+      type: "PLANNER_RESPONSE",
+      input_tokens: 20000,
+      cache_read_tokens: 0,
+      content: "Found two Rust crates.",
+    },
+    {
+      step_index: 2,
+      type: "CHECKPOINT",
+      input_tokens: 10000,
+      cache_read_tokens: 200000,
+      content: "# Resuming from a compaction",
+    },
+    {
+      step_index: 3,
+      type: "USER_INPUT",
+      content: "<USER_REQUEST>Build widget-app status card with bounded 404px width</USER_REQUEST>",
+    },
+    {
+      step_index: 4,
+      type: "PLANNER_RESPONSE",
+      input_tokens: 15000,
+      cache_read_tokens: 220000,
+      tool_calls: [{ name: "write_file", args: { Path: path.join(subProj, "src", "card.js") } }],
+    },
+    {
+      step_index: 5,
+      type: "USER_INPUT",
+      content: "<USER_REQUEST>對話測試</USER_REQUEST>",
+    },
+    {
+      step_index: 6,
+      type: "PLANNER_RESPONSE",
+      input_tokens: 12000,
+      cache_read_tokens: 240000,
+      content: "Test acknowledged.",
+    },
+    {
+      step_index: 7,
+      type: "USER_INPUT",
+      content: "<USER_REQUEST>ok</USER_REQUEST>",
+    },
+    {
+      step_index: 8,
+      type: "USER_INPUT",
+      content: "<USER_REQUEST>/context</USER_REQUEST>",
+    },
+    {
+      step_index: 9,
+      type: "USER_INPUT",
+      content: "<USER_REQUEST>Upgrade typography to 14px minimum and refine contrast</USER_REQUEST>",
+    },
+    {
+      step_index: 10,
+      type: "PLANNER_RESPONSE",
+      input_tokens: 18000,
+      cache_read_tokens: 310000,
+      tool_calls: [
+        { name: "edit_file", args: { Path: path.join(subProj, "src", "theme.css") } },
+        { name: "write_file", args: { Path: scratchScript } },
+      ],
+    },
+    {
+      step_index: 11,
+      type: "PLANNER_RESPONSE",
+      input_tokens: 19000,
+      cache_read_tokens: 315000,
+      content:
+        "<thinking>\nInternal reasoning should never leak into handoff summary.\n</thinking>\nCompleted v1.3.1 contrast polish and verified all 12 unit tests pass.",
+    },
+  ]);
+
+  assert.equal(isLowSignalPrompt("對話測試"), true);
+  assert.equal(isLowSignalPrompt("ok"), true);
+  assert.equal(isLowSignalPrompt("/context"), true);
+  assert.equal(isLowSignalPrompt("Upgrade typography to 14px minimum"), false);
+  assert.doesNotMatch(
+    extractAssistantSummary("<thinking>secret</thinking>\nDone shipping v1.3.1."),
+    /secret/
+  );
+
+  const analysis = analyzeTranscript(tp, "conv-focus-1", DEFAULT_SETTINGS);
+  assert.equal(analysis.latestDirectiveAnswered, true);
+  assert.match(analysis.lastAssistantSummary, /Completed v1\.3\.1 contrast polish/);
+  assert.doesNotMatch(analysis.lastAssistantSummary, /Internal reasoning/);
+
+  const draft = buildHandoffDraft({ analysis, workspace: ws });
+  // Must pivot Current Objective away from stale Rust search toward widget-app active work
+  assert.equal(draft.focus.topicShifted, true);
+  assert.match(draft.prompt, /## 1\. Current Objective/);
+  assert.match(draft.prompt, /widget-app/);
+  assert.match(draft.prompt, /Upgrade typography to 14px minimum/);
+  assert.doesNotMatch(draft.prompt, /Rust parser crates/);
+  // Must filter low-signal noise directives
+  assert.doesNotMatch(draft.prompt, /- 對話測試/);
+  assert.doesNotMatch(draft.prompt, /- ok\b/);
+  assert.doesNotMatch(draft.prompt, /- \/context\b/);
+  // Must filter ephemeral scratch files and show clean relative project paths
+  assert.doesNotMatch(draft.prompt, /scratch\/capture\.mjs/);
+  assert.match(draft.prompt, /`src\/theme\.css`/);
+  assert.match(draft.prompt, /`src\/card\.js`/);
+  // Must reflect completed status so fresh session does not repeat finished work
+  assert.match(draft.prompt, /Latest Completed Status:/);
+  assert.match(draft.prompt, /already addressed in the prior session/);
+  // Compact command must also skip noise
+  assert.match(draft.compactCommand, /Upgrade typography to 14px minimum/);
+});
+
+test("12. Smart Handoff discovers nested git repositories and reports clean status with recent commits", () => {
+  const tmp = mkTmpDir("cd-nested-git-");
+  const ws = path.join(tmp, "multi-repo-ws");
+  const subRepo = path.join(ws, "my-plugin");
+  fs.mkdirSync(subRepo, { recursive: true });
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: subRepo });
+  execFileSync("git", ["config", "user.email", "dev@example.com"], { cwd: subRepo });
+  execFileSync("git", ["config", "user.name", "Dev"], { cwd: subRepo });
+  const targetFile = path.join(subRepo, "index.mjs");
+  fs.writeFileSync(targetFile, "export const v = 1;\n", "utf8");
+  execFileSync("git", ["add", "index.mjs"], { cwd: subRepo });
+  execFileSync("git", ["commit", "-q", "-m", "feat: initial plugin release"], { cwd: subRepo });
+
+  const analysis = {
+    conversationId: "conv-nested-1",
+    title: "Ship my-plugin release",
+    score: 40,
+    band: "fatigued",
+    totalCtxTokens: 280000,
+    compactions: 1,
+    userTurns: 6,
+    touchedFiles: [targetFile],
+    substantiveUserPrompts: ["Ship my-plugin release"],
+    recentUserPrompts: ["Ship my-plugin release"],
+  };
+
+  const draft = buildHandoffDraft({ analysis, workspace: ws });
+  assert.match(draft.prompt, /Workspace Git Snapshot \(branch: `main`\)/);
+  assert.match(draft.prompt, /Working tree clean/);
+  assert.match(draft.prompt, /feat: initial plugin release/);
+  assert.equal(draft.gitInfo?.isClean, true);
+});
+
+test("13. parsePbtxtAnnotation decodes official titles (UTF-8 & octal), view timestamps, and side questions", () => {
+  const raw =
+    'title:"Antigravity Skills Security \\"v2\\""  last_user_view_time:{seconds:1796263004  nanos:887000000}  pinned:true  side_question_cascade_ids:"sq-1"  side_question_cascade_ids:"sq-2"';
+  const parsed = parsePbtxtAnnotation(raw);
+  assert.equal(parsed.title, 'Antigravity Skills Security "v2"');
+  assert.equal(parsed.lastUserViewMs, 1796263004887);
+  assert.equal(parsed.pinned, true);
+  assert.equal(parsed.archived, false);
+  assert.deepEqual(parsed.sideQuestionIds, ["sq-1", "sq-2"]);
+
+  // Octal UTF-8 bytes for "測試" (\346\270\254\350\251\246)
+  assert.equal(decodePbtxtString("\\346\\270\\254\\350\\251\\246 OK"), "測試 OK");
+
+  // Direct UTF-8 CJK title
+  const cjk = parsePbtxtAnnotation('title:"編輯器打字卡頓與重複輸入修復"  archived:true');
+  assert.equal(cjk.title, "編輯器打字卡頓與重複輸入修復");
+  assert.equal(cjk.archived, true);
+});
+
+test("14. Background automations & subagents never hijack focus; last_user_view_time & nested projects resolve accurately", () => {
+  const tmp = mkTmpDir("cd-focus-lock-");
+  const brainDir = path.join(tmp, "brain");
+  const annDir = path.join(tmp, "annotations");
+  const projDir = path.join(tmp, "projects");
+  const dataDir = path.join(tmp, "data");
+  const wsParent = path.join(tmp, "ws", "antigravity");
+  const wsChild = path.join(wsParent, "Nraft.do");
+  const wsScratch = path.join(tmp, ".gemini", "antigravity", "scratch", "awesome-daily-collector");
+  fs.mkdirSync(wsChild, { recursive: true });
+  fs.mkdirSync(wsScratch, { recursive: true });
+  fs.mkdirSync(annDir, { recursive: true });
+  fs.mkdirSync(projDir, { recursive: true });
+
+  // Register parent project, nested child project, and sidecar automation project
+  fs.writeFileSync(
+    path.join(projDir, "proj-parent.json"),
+    JSON.stringify({
+      id: "proj-parent",
+      name: "antigravity",
+      projectResources: { resources: [{ folderUri: `file://${wsParent}` }] },
+    })
+  );
+  fs.writeFileSync(
+    path.join(projDir, "proj-child.json"),
+    JSON.stringify({
+      id: "proj-child",
+      name: "Nraft.do",
+      projectResources: { resources: [{ folderUri: `file://${wsChild}` }] },
+    })
+  );
+  fs.writeFileSync(
+    path.join(projDir, "proj-sidecar.json"),
+    JSON.stringify({
+      id: "proj-sidecar",
+      name: "daily-awesome-collector",
+      projectResources: { resources: [{ folderUri: `file://${wsScratch}` }] },
+      sidecar: { sidecarId: "daily-awesome-collector" },
+    })
+  );
+
+  // Verify longest-path matching distinguishes nested Nraft.do from parent antigravity
+  const idx = loadProjectsIndex([projDir]);
+  assert.equal(matchProjectByPath(idx, path.join(wsChild, "src", "app.ts"))?.name, "Nraft.do");
+  assert.equal(matchProjectByPath(idx, path.join(wsParent, "README.md"))?.name, "antigravity");
+
+  const mkConv = (cid, prompt, fileTouched = "") => {
+    const tp = path.join(brainDir, cid, ".system_generated", "logs", "transcript.jsonl");
+    const recs = [
+      { step_index: 0, type: "USER_INPUT", content: prompt },
+      {
+        step_index: 1,
+        type: "PLANNER_RESPONSE",
+        input_tokens: 18000,
+        cache_read_tokens: 60000,
+        tool_calls: fileTouched ? [{ name: "edit_file", args: { Path: fileTouched } }] : [],
+      },
+    ];
+    writeJsonl(tp, recs);
+    return tp;
+  };
+
+  const tpMain = mkConv("conv-main", "Evaluate Antigravity skills", path.join(wsParent, "a.js"));
+  const tpOlder = mkConv("conv-older", "Redesign dock UI", path.join(wsParent, "b.js"));
+  const tpChild = mkConv("conv-child", "Fix editor lag", path.join(wsChild, "Editor.tsx"));
+  const tpAuto = mkConv("conv-auto", "Run daily GitHub Awesome collector", path.join(wsScratch, "main.py"));
+  const tpSub = mkConv("conv-sub", "Subagent check", path.join(wsParent, "a.js"));
+  const tpSideQ = mkConv("conv-sideq", "Quick side question");
+
+  // Register subagent marker under conv-main
+  const subDir = path.join(brainDir, "conv-main", ".system_generated", "subagents");
+  fs.mkdirSync(subDir, { recursive: true });
+  fs.writeFileSync(path.join(subDir, "conv-sub.json"), "{}\n", "utf8");
+
+  // Official annotations: conv-main viewed at T=1000, conv-child at T=900, conv-older at T=800
+  fs.writeFileSync(
+    path.join(annDir, "conv-main.pbtxt"),
+    'title:"Antigravity Skills Security"  last_user_view_time:{seconds:1796260100  nanos:0}  pinned:true  side_question_cascade_ids:"conv-sideq"\n'
+  );
+  fs.writeFileSync(
+    path.join(annDir, "conv-older.pbtxt"),
+    'title:"Context Dock UI Redesign"  last_user_view_time:{seconds:1796260050  nanos:0}\n'
+  );
+  fs.writeFileSync(
+    path.join(annDir, "conv-child.pbtxt"),
+    'title:"編輯器打字卡頓修復"  last_user_view_time:{seconds:1796260080  nanos:0}\n'
+  );
+
+  const mgr = new ContextDockManager({
+    dataDir,
+    brainDirs: [brainDir],
+    annotationsDirs: [annDir],
+    projectsDirs: [projDir],
+  });
+
+  // Scenario A: User works in conv-main, then background automation & subagent fire Hooks
+  mgr.recordSessionActivity({ conversationId: "conv-main", transcriptPath: tpMain, workspace: wsParent });
+  mgr.recordSessionActivity({ conversationId: "conv-auto", transcriptPath: tpAuto, workspace: wsScratch });
+  mgr.recordSessionActivity({ conversationId: "conv-sub", transcriptPath: tpSub, workspace: wsParent });
+
+  // Active session must remain conv-main (never hijacked by conv-auto or conv-sub)
+  assert.equal(mgr.getActiveSessionData().active.conversationId, "conv-main");
+  const resolvedA = mgr.resolveCurrentConversation("", null, [{ uri: `file://${wsParent}` }]);
+  assert.equal(resolvedA.conversationId, "conv-main");
+  assert.equal(resolvedA.officialTitle, "Antigravity Skills Security");
+  assert.equal(resolvedA.projectName, "antigravity");
+
+  // Scenario B: User clicks conv-older in Antigravity UI (updates last_user_view_time without triggering Hooks)
+  const futureSec = Math.floor(Date.now() / 1000) + 60;
+  fs.writeFileSync(
+    path.join(annDir, "conv-older.pbtxt"),
+    `title:"Context Dock UI Redesign"  last_user_view_time:{seconds:${futureSec}  nanos:0}\n`
+  );
+  const resolvedB = mgr.resolveCurrentConversation("", null, [{ uri: `file://${wsParent}` }]);
+  assert.equal(resolvedB.conversationId, "conv-older");
+  assert.equal(resolvedB.officialTitle, "Context Dock UI Redesign");
+
+  // Scenario C: Opening panel from nested project Nraft.do scopes to conv-child
+  const resolvedC = mgr.resolveCurrentConversation("", null, [{ uri: `file://${wsChild}` }]);
+  assert.equal(resolvedC.conversationId, "conv-child");
+  assert.equal(resolvedC.officialTitle, "編輯器打字卡頓修復");
+  assert.equal(resolvedC.projectName, "Nraft.do");
+
+  // Scenario D: Session list prioritizes interactive conversations & flags background/subagent/sideQuestion
+  const sessions = mgr.listRecentConversations(10, null, { activeConversationId: "conv-older" });
+  const byId = Object.fromEntries(sessions.map((s) => [s.conversationId, s]));
+  assert.equal(byId["conv-older"].isBackground, false);
+  assert.equal(byId["conv-older"].isActive, true);
+  assert.equal(byId["conv-main"].isPinned, true);
+  assert.equal(byId["conv-child"].projectName, "Nraft.do");
+  assert.equal(byId["conv-auto"].isBackground, true);
+  assert.equal(byId["conv-auto"].isSidecar, true);
+  assert.equal(byId["conv-sub"].isSubagent, true);
+  assert.equal(byId["conv-sub"].isBackground, true);
+  assert.equal(byId["conv-sideq"].isSideQuestion, true);
+  assert.equal(byId["conv-sideq"].isBackground, true);
+  // Ensure unused transcript variables stay referenced
+  assert.ok(tpOlder && tpChild && tpSideQ);
+});
+
+test("15. Bundled dist/server.mjs serves official title, project identity & active metadata over MCP stdio", async () => {
+  const tmp = mkTmpDir("cd-e2e-identity-");
+  const brainDir = path.join(tmp, "brain");
+  const annDir = path.join(tmp, "annotations");
+  const projDir = path.join(tmp, "projects");
+  const dataDir = path.join(tmp, "data");
+  const wsDir = path.join(tmp, "repo-alpha");
+  fs.mkdirSync(wsDir, { recursive: true });
+  fs.mkdirSync(annDir, { recursive: true });
+  fs.mkdirSync(projDir, { recursive: true });
+
+  fs.writeFileSync(
+    path.join(projDir, "p-alpha.json"),
+    JSON.stringify({
+      id: "p-alpha",
+      name: "alpha-project",
+      projectResources: { resources: [{ folderUri: `file://${wsDir}` }] },
+    })
+  );
+  const tp = path.join(brainDir, "conv-alpha", ".system_generated", "logs", "transcript.jsonl");
+  writeJsonl(tp, [
+    { step_index: 0, type: "USER_INPUT", content: "Initial raw prompt text" },
+    {
+      step_index: 1,
+      type: "PLANNER_RESPONSE",
+      input_tokens: 10000,
+      cache_read_tokens: 45000,
+      tool_calls: [{ name: "write_file", args: { Path: path.join(wsDir, "index.js") } }],
+    },
+  ]);
+  fs.writeFileSync(
+    path.join(annDir, "conv-alpha.pbtxt"),
+    'title:"Alpha Official Title"  last_user_view_time:{seconds:1796263100  nanos:0}\n'
+  );
+
+  const proc = spawn(
+    process.execPath,
+    [path.join(ROOT, "dist", "server.mjs"), `--data-dir=${dataDir}`],
+    {
+      env: {
+        ...process.env,
+        CONTEXT_DOCK_BRAIN_DIR: brainDir,
+        CONTEXT_DOCK_ANNOTATIONS_DIR: annDir,
+        CONTEXT_DOCK_PROJECTS_DIR: projDir,
+      },
+      stdio: ["pipe", "pipe", "pipe"],
+    }
+  );
+
+  let buf = "";
+  const pending = new Map();
+  proc.stdout.on("data", (chunk) => {
+    buf += chunk.toString("utf8");
+    let nl;
+    while ((nl = buf.indexOf("\n")) !== -1) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line) continue;
+      try {
+        const msg = JSON.parse(line);
+        if (msg.id !== undefined && pending.has(msg.id)) {
+          pending.get(msg.id)(msg);
+          pending.delete(msg.id);
+        }
+      } catch {}
+    }
+  });
+
+  let nextId = 1;
+  const rpc = (method, params = {}) =>
+    new Promise((resolve, reject) => {
+      const id = nextId++;
+      const timer = setTimeout(() => reject(new Error(`RPC timeout: ${method}`)), 5000);
+      pending.set(id, (msg) => {
+        clearTimeout(timer);
+        resolve(msg);
+      });
+      proc.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+    });
+
+  try {
+    await rpc("initialize", {
+      protocolVersion: "2025-03-26",
+      capabilities: {},
+      clientInfo: { name: "test-harness", version: "1.0.0" },
+    });
+    const res = await rpc("tools/call", { name: "open_context_dock", arguments: {} });
+    const sc = res.result.structuredContent;
+    assert.equal(sc.ok, true);
+    assert.equal(sc.activeConversationId, "conv-alpha");
+    assert.equal(sc.isManualSelection, false);
+    assert.equal(sc.analysis.officialTitle, "Alpha Official Title");
+    assert.equal(sc.analysis.title, "Alpha Official Title");
+    assert.equal(sc.analysis.projectName, "alpha-project");
+    assert.equal(sc.currentProject.name, "alpha-project");
+    assert.equal(sc.sessions[0].officialTitle, "Alpha Official Title");
+    assert.equal(sc.sessions[0].projectName, "alpha-project");
+  } finally {
+    proc.kill();
+  }
 });

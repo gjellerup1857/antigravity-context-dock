@@ -24,8 +24,10 @@ async function main() {
       const transcriptPath = payload.transcriptPath || payload.transcript_path || "";
       const wsList = Array.isArray(payload.workspacePaths) ? payload.workspacePaths : [];
       const workspace = wsList[0] || payload.cwd || "";
+      const projectId =
+        payload.projectId || payload.project_id || process.env.ANTIGRAVITY_PROJECT_ID || "";
       const manager = new ContextDockManager();
-      manager.recordSessionActivity({ conversationId, transcriptPath, workspace });
+      manager.recordSessionActivity({ conversationId, transcriptPath, workspace, projectId });
     }
   } catch {
     // Never interrupt Antigravity session startup

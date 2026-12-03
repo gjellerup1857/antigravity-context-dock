@@ -86,7 +86,7 @@ async function main() {
   const manager = new ContextDockManager({ dataDir });
 
   const server = new McpServer(
-    { name: "context-dock", version: "1.3.0" },
+    { name: "context-dock", version: "1.4.0" },
     { capabilities: { resources: {}, tools: {} } }
   );
 
@@ -109,27 +109,54 @@ async function main() {
   } = {}) {
     const settings = manager.getSettings();
     const mcpRoots = await getMcpRoots();
-    const resolvedConv = manager.resolveCurrentConversation(conversationId, settings);
-    const resolvedWorkspace = manager.resolveWorkspace(
-      workspace || resolvedConv.workspace,
-      mcpRoots,
-      resolvedConv.conversationId
-    );
-    const analysis = analyzeTranscript(
+    const envMeta = manager.collectEnvironmentMetadata();
+    const autoConv = manager.resolveCurrentConversation("", settings, mcpRoots, { envMeta });
+    const resolvedConv = conversationId
+      ? manager.resolveCurrentConversation(conversationId, settings, mcpRoots, { envMeta })
+      : autoConv;
+
+    const rawAnalysis = analyzeTranscript(
       resolvedConv.transcriptPath,
       resolvedConv.conversationId,
       settings
     );
-    const sessions = includeSessions ? manager.listRecentConversations(25, settings) : [];
+    const analysis = manager.enrichAnalysis(rawAnalysis, resolvedConv, envMeta);
+    const resolvedWorkspace = manager.resolveWorkspace(
+      workspace || analysis.workspace || resolvedConv.workspace,
+      mcpRoots,
+      resolvedConv.conversationId
+    );
+    const sessions = includeSessions
+      ? manager.listRecentConversations(25, settings, {
+          envMeta,
+          activeConversationId: autoConv.conversationId || "",
+        })
+      : [];
     const handoff = buildHandoffDraft({
       analysis,
       workspace: resolvedWorkspace,
     });
+    const activeConversationId = autoConv.conversationId || "";
+    const isManualSelection = Boolean(
+      conversationId && activeConversationId && conversationId !== activeConversationId
+    );
+    const currentProject =
+      resolvedConv.currentRootProject ||
+      (analysis.projectName
+        ? {
+            id: analysis.projectId || "",
+            name: analysis.projectName,
+            folderPath: resolvedWorkspace,
+          }
+        : null);
 
     return {
       ok: true,
       initialTab,
       workspace: resolvedWorkspace,
+      currentProject,
+      activeConversationId,
+      isManualSelection,
       settings,
       defaults: DEFAULT_SETTINGS,
       colorPresets: COLOR_PRESETS,
@@ -411,16 +438,23 @@ async function main() {
       try {
         const settings = manager.getSettings();
         const mcpRoots = await getMcpRoots();
-        const resolvedConv = manager.resolveCurrentConversation(args.conversationId || "", settings);
-        const resolvedWorkspace = manager.resolveWorkspace(
-          resolvedConv.workspace,
+        const envMeta = manager.collectEnvironmentMetadata();
+        const resolvedConv = manager.resolveCurrentConversation(
+          args.conversationId || "",
+          settings,
           mcpRoots,
-          resolvedConv.conversationId
+          { envMeta }
         );
-        const analysis = analyzeTranscript(
+        const rawAnalysis = analyzeTranscript(
           resolvedConv.transcriptPath,
           resolvedConv.conversationId,
           settings
+        );
+        const analysis = manager.enrichAnalysis(rawAnalysis, resolvedConv, envMeta);
+        const resolvedWorkspace = manager.resolveWorkspace(
+          analysis.workspace || resolvedConv.workspace,
+          mcpRoots,
+          resolvedConv.conversationId
         );
         const handoff = buildHandoffDraft({
           analysis,
