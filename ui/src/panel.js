@@ -32,23 +32,24 @@ import {
 
 const rootEl = document.getElementById("app");
 const isMockMode = Boolean(window.__CONTEXT_DOCK_MOCK__);
+const UNASSIGNED_PROJECT_KEY = "__unassigned__";
 
 let app = null;
 let state = {
   loading: !isMockMode,
   error: "",
-  tab: "health", // "health" | "sessions" | "settings"
+  tab: "health", // "health" | "settings"
   showHandoffView: false,
   selectedTurnIndex: -1,
   turnDetailsExpanded: false,
   turnPromptExpanded: false,
   expandedCulpritIndex: -1,
   selectedConversationId: "",
+  selectedProjectKey: "",
   activeConversationId: "",
   pinnedByUser: false,
   currentProject: null,
-  sessionProjectFilter: "all", // "all" | "current"
-  showBackgroundSessions: false,
+  registeredProjects: [],
   locale: "zh-TW",
   settings: {
     displayMode: "both",
@@ -148,6 +149,12 @@ function applyPayload(payload, preserveTab = false) {
   if (payload.currentProject !== undefined) {
     state.currentProject = payload.currentProject;
   }
+  if (Array.isArray(payload.registeredProjects)) {
+    state.registeredProjects = payload.registeredProjects;
+  }
+  if (state.analysis) {
+    state.selectedProjectKey = state.analysis.projectName || UNASSIGNED_PROJECT_KEY;
+  }
   if (!preserveTab) {
     state.pinnedByUser = Boolean(payload.isManualSelection);
   }
@@ -158,7 +165,7 @@ function applyPayload(payload, preserveTab = false) {
   if (payload.compactCommand) state.compactCommand = payload.compactCommand;
   if (Array.isArray(payload.sessions)) state.sessions = payload.sessions;
   if (!preserveTab && payload.initialTab) {
-    state.tab = payload.initialTab;
+    state.tab = payload.initialTab === "settings" ? "settings" : "health";
   }
 
   // Trigger spotlight tour automatically on first open if not completed
@@ -350,89 +357,154 @@ function getEffectiveCurrentProjectName() {
   return state.currentProject?.name || state.analysis?.projectName || "";
 }
 
+function getAllCandidateSessions() {
+  const a = state.analysis;
+  const isDifferentFromActive = Boolean(
+    a?.conversationId &&
+      state.activeConversationId &&
+      a.conversationId !== state.activeConversationId
+  );
+  const allSessions = Array.isArray(state.sessions) ? state.sessions : [];
+  if (!a || !a.conversationId) return allSessions;
+  const hasCurrent = allSessions.some((s) => s.conversationId === a.conversationId);
+  if (hasCurrent) return allSessions;
+  return [
+    {
+      conversationId: a.conversationId,
+      officialTitle: a.officialTitle || "",
+      title: a.officialTitle || a.title || a.conversationId,
+      projectName: a.projectName || "",
+      score: a.score ?? 100,
+      band: a.band || "healthy",
+      isBackground: Boolean(a.isBackground),
+      isSubagent: Boolean(a.isSubagent),
+      isSideQuestion: Boolean(a.isSideQuestion),
+      isSidecar: Boolean(a.isSidecar),
+      isActive: !isDifferentFromActive,
+    },
+    ...allSessions,
+  ];
+}
+
+function buildProjectGroups(t) {
+  const pool = getAllCandidateSessions().filter(
+    (s) => !s.isBackground || s.conversationId === state.analysis?.conversationId
+  );
+  const byKey = new Map();
+  for (const s of pool) {
+    const key = s.projectName || UNASSIGNED_PROJECT_KEY;
+    if (!byKey.has(key)) {
+      byKey.set(key, {
+        key,
+        label: s.projectName || t("ctxNoProject"),
+        sessions: [],
+        hasActive: false,
+        isSidecar: Boolean(s.isSidecar),
+      });
+    }
+    const grp = byKey.get(key);
+    grp.sessions.push(s);
+    if (s.isActive) grp.hasActive = true;
+    if (!s.isSidecar) grp.isSidecar = false;
+  }
+
+  const registeredReal = new Set(
+    (state.registeredProjects || [])
+      .filter((p) => p?.name && !p.isSidecar)
+      .map((p) => p.name)
+  );
+  const rootProjName = getEffectiveCurrentProjectName();
+
+  const primaryProjects = [];
+  const otherProjects = [];
+  for (const grp of byKey.values()) {
+    const isPrimary =
+      grp.key !== UNASSIGNED_PROJECT_KEY &&
+      !grp.isSidecar &&
+      (registeredReal.size === 0 || registeredReal.has(grp.key) || grp.key === rootProjName);
+    if (isPrimary) primaryProjects.push(grp);
+    else otherProjects.push(grp);
+  }
+
+  const sortGroup = (a, b) => {
+    if (a.key === rootProjName && b.key !== rootProjName) return -1;
+    if (b.key === rootProjName && a.key !== rootProjName) return 1;
+    if (a.hasActive && !b.hasActive) return -1;
+    if (b.hasActive && !a.hasActive) return 1;
+    if (a.key === UNASSIGNED_PROJECT_KEY && b.key !== UNASSIGNED_PROJECT_KEY) return 1;
+    if (b.key === UNASSIGNED_PROJECT_KEY && a.key !== UNASSIGNED_PROJECT_KEY) return -1;
+    return 0;
+  };
+  primaryProjects.sort(sortGroup);
+  otherProjects.sort(sortGroup);
+
+  return { byKey, primaryProjects, otherProjects };
+}
+
 function renderContextBar(t) {
   const a = state.analysis;
   if (!a || !a.conversationId) return "";
 
-  const currentProjectName = a.projectName || "";
-  const rootProjectName = getEffectiveCurrentProjectName();
   const isDifferentFromActive = Boolean(
     state.activeConversationId && a.conversationId !== state.activeConversationId
   );
   const bgLabel = sessionKindLabel(a, t);
+  const { byKey, primaryProjects, otherProjects } = buildProjectGroups(t);
 
-  const allSessions = Array.isArray(state.sessions) ? state.sessions : [];
-  const hasCurrentInList = allSessions.some((s) => s.conversationId === a.conversationId);
-  const pool = hasCurrentInList
-    ? allSessions
-    : [
-        {
-          conversationId: a.conversationId,
-          title: a.officialTitle || a.title || a.conversationId,
-          projectName: a.projectName || "",
-          score: a.score ?? 100,
-          isBackground: Boolean(a.isBackground),
-          isSubagent: Boolean(a.isSubagent),
-          isSideQuestion: Boolean(a.isSideQuestion),
-          isSidecar: Boolean(a.isSidecar),
-          isActive: !isDifferentFromActive,
-        },
-        ...allSessions,
-      ];
+  const fallbackKey = a.projectName || UNASSIGNED_PROJECT_KEY;
+  const activeProjKey =
+    state.selectedProjectKey && byKey.has(state.selectedProjectKey)
+      ? state.selectedProjectKey
+      : fallbackKey;
+  const selectedGroup = byKey.get(activeProjKey);
+  const projectSessions = selectedGroup ? selectedGroup.sessions : [];
 
-  const interactive = pool.filter((s) => !s.isBackground);
-  const background = pool.filter((s) => s.isBackground);
+  const renderProjOpt = (grp) =>
+    `<option value="${escapeHtml(grp.key)}" ${grp.key === activeProjKey ? "selected" : ""}>${escapeHtml(
+      `${grp.label} (${grp.sessions.length})`
+    )}</option>`;
 
-  const sameProj = rootProjectName
-    ? interactive.filter((s) => s.projectName && s.projectName === rootProjectName)
-    : [];
-  const otherProj = rootProjectName
-    ? interactive.filter((s) => !s.projectName || s.projectName !== rootProjectName)
-    : interactive;
+  let projectOptionsHtml = "";
+  if (primaryProjects.length > 0 && otherProjects.length > 0) {
+    projectOptionsHtml += `<optgroup label="${escapeHtml(t("ctxProjectGroupProjects"))}">`;
+    for (const grp of primaryProjects) projectOptionsHtml += renderProjOpt(grp);
+    projectOptionsHtml += `</optgroup>`;
+    projectOptionsHtml += `<optgroup label="${escapeHtml(t("ctxProjectGroupOther"))}">`;
+    for (const grp of otherProjects) projectOptionsHtml += renderProjOpt(grp);
+    projectOptionsHtml += `</optgroup>`;
+  } else {
+    for (const grp of [...primaryProjects, ...otherProjects]) {
+      projectOptionsHtml += renderProjOpt(grp);
+    }
+  }
 
-  const formatOpt = (s, includeProj) => {
+  const formatSessionOpt = (s) => {
     const title = s.officialTitle || s.title || s.conversationId.slice(0, 8);
-    const shortTitle = title.length > 52 ? title.slice(0, 49) + "..." : title;
-    const prefix = includeProj && s.projectName ? `[${s.projectName}] ` : "";
+    const shortTitle = title.length > 54 ? title.slice(0, 51) + "..." : title;
     const activeMark = s.isActive ? ` · ${t("activeBadge")}` : "";
-    return `${prefix}${shortTitle} (${s.score}/100${activeMark})`;
+    return `${shortTitle} (${s.score}/100${activeMark})`;
   };
 
-  let optionsHtml = "";
-  if (sameProj.length > 0) {
-    optionsHtml += `<optgroup label="${escapeHtml(t("ctxGroupCurrentProject", { name: rootProjectName }))}">`;
-    for (const s of sameProj) {
-      optionsHtml += `<option value="${escapeHtml(s.conversationId)}" ${s.conversationId === a.conversationId ? "selected" : ""}>${escapeHtml(formatOpt(s, false))}</option>`;
-    }
-    optionsHtml += `</optgroup>`;
-  }
-  if (otherProj.length > 0) {
-    if (sameProj.length > 0) {
-      optionsHtml += `<optgroup label="${escapeHtml(t("ctxGroupOtherProjects"))}">`;
-    }
-    for (const s of otherProj) {
-      optionsHtml += `<option value="${escapeHtml(s.conversationId)}" ${s.conversationId === a.conversationId ? "selected" : ""}>${escapeHtml(formatOpt(s, true))}</option>`;
-    }
-    if (sameProj.length > 0) {
-      optionsHtml += `</optgroup>`;
-    }
-  }
-  if (background.length > 0 && (state.showBackgroundSessions || a.isBackground)) {
-    optionsHtml += `<optgroup label="${escapeHtml(t("ctxGroupBackground"))}">`;
-    for (const s of background) {
-      optionsHtml += `<option value="${escapeHtml(s.conversationId)}" ${s.conversationId === a.conversationId ? "selected" : ""}>${escapeHtml(formatOpt(s, true))}</option>`;
-    }
-    optionsHtml += `</optgroup>`;
-  }
+  const sessionOptionsHtml = projectSessions
+    .map(
+      (s) =>
+        `<option value="${escapeHtml(s.conversationId)}" ${s.conversationId === a.conversationId ? "selected" : ""}>${escapeHtml(
+          formatSessionOpt(s)
+        )}</option>`
+    )
+    .join("");
 
   return `
     <div class="context-bar">
       <div class="context-bar-top">
         <div class="context-bar-badges">
-          <span class="ctx-project-pill" title="${escapeHtml(a.workspace || currentProjectName || t("ctxNoProject"))}">
-            ${ICONS.folder}
-            <span>${escapeHtml(currentProjectName || t("ctxNoProject"))}</span>
-          </span>
+          <div class="ctx-project-select-wrap" title="${escapeHtml(a.workspace || selectedGroup?.label || t("ctxNoProject"))}">
+            <span class="ctx-project-icon" aria-hidden="true">${ICONS.folder}</span>
+            <select class="ctx-project-select" id="cd-project-select" data-action-select="switch-project" aria-label="${escapeHtml(t("ctxProjectSelectLabel"))}">
+              ${projectOptionsHtml}
+            </select>
+            <span class="ctx-project-chevron" aria-hidden="true">${ICONS.chevronDown}</span>
+          </div>
           <span class="ctx-status-pill ${isDifferentFromActive ? "is-manual" : "is-live"}">
             <span class="ctx-live-dot"></span>
             <span>${escapeHtml(isDifferentFromActive ? t("ctxManualMode") : t("ctxViewingNow"))}</span>
@@ -447,93 +519,10 @@ function renderContextBar(t) {
       </div>
       <div class="context-select-wrap">
         <select class="context-select" id="cd-session-select" data-action-select="switch-session" aria-label="${escapeHtml(t("ctxSwitcherLabel"))}">
-          ${optionsHtml}
+          ${sessionOptionsHtml}
         </select>
         <span class="context-select-chevron" aria-hidden="true">${ICONS.chevronDown}</span>
       </div>
-    </div>
-  `;
-}
-
-function renderSessionsTab(t) {
-  const all = Array.isArray(state.sessions) ? state.sessions : [];
-  const interactive = all.filter((s) => !s.isBackground);
-  const bgList = all.filter((s) => s.isBackground);
-  const rootProjectName = getEffectiveCurrentProjectName();
-  const baseList = state.showBackgroundSessions ? all : interactive;
-
-  const sameProjCount = rootProjectName
-    ? baseList.filter((s) => s.projectName && s.projectName === rootProjectName).length
-    : 0;
-  const filtered =
-    state.sessionProjectFilter === "current" && rootProjectName
-      ? baseList.filter((s) => s.projectName && s.projectName === rootProjectName)
-      : baseList;
-
-  return `
-    <div class="card">
-      <div class="card-header">
-        <div>
-          <div class="card-title">${escapeHtml(t("sessionsTitle"))} (${filtered.length})</div>
-          <div class="card-subtitle">${escapeHtml(t("sessionsSub"))}</div>
-        </div>
-      </div>
-      <div class="sessions-toolbar">
-        ${
-          rootProjectName
-            ? `
-            <div class="segmented-ctrl">
-              <button type="button" class="seg-btn ${state.sessionProjectFilter === "all" ? "active" : ""}" data-action="set-session-filter" data-val="all">${escapeHtml(t("filterAll"))} (${baseList.length})</button>
-              <button type="button" class="seg-btn ${state.sessionProjectFilter === "current" ? "active" : ""}" data-action="set-session-filter" data-val="current">${escapeHtml(t("filterCurrentProject"))}: ${escapeHtml(rootProjectName)} (${sameProjCount})</button>
-            </div>
-          `
-            : "<div></div>"
-        }
-        ${
-          bgList.length > 0
-            ? `<button type="button" class="btn btn-ghost btn-sm" data-action="toggle-bg-sessions">${escapeHtml(
-                state.showBackgroundSessions
-                  ? t("toggleHideBg")
-                  : t("toggleShowBg", { n: bgList.length })
-              )}</button>`
-            : ""
-        }
-      </div>
-      ${
-        filtered.length === 0
-          ? `<div class="card-subtitle">${escapeHtml(t("sessionsEmpty"))}</div>`
-          : `
-            <div class="session-list">
-              ${filtered
-                .map((s) => {
-                  const isSel = s.conversationId === state.selectedConversationId;
-                  const kind = sessionKindLabel(s, t);
-                  const displayTitle = s.officialTitle || s.title || s.conversationId;
-                  return `
-                    <button type="button" class="session-item ${isSel ? "selected" : ""} ${s.isBackground ? "is-bg" : ""}" data-action="select-session" data-cid="${escapeHtml(s.conversationId)}">
-                      <div class="session-item-left">
-                        <div class="session-score-pill band-${escapeHtml(s.band)}">${s.score}</div>
-                        <div class="session-item-meta">
-                          <div class="session-item-title" title="${escapeHtml(displayTitle)}">${escapeHtml(displayTitle)}</div>
-                          <div class="session-item-tags">
-                            ${s.projectName ? `<span class="session-proj-tag">${ICONS.folder}<span>${escapeHtml(s.projectName)}</span></span>` : ""}
-                            ${s.isActive ? `<span class="session-flag flag-active">${escapeHtml(t("activeBadge"))}</span>` : ""}
-                            ${s.isPinned ? `<span class="session-flag flag-pin">${ICONS.pin}<span>${escapeHtml(t("badgePinned"))}</span></span>` : ""}
-                            ${kind ? `<span class="session-flag flag-bg">${escapeHtml(kind)}</span>` : ""}
-                          </div>
-                          <div class="session-item-sub">
-                            ${fmtTok(s.totalCtxTokens)} tok · ${s.userTurns} turns · ${s.compactions} compactions
-                          </div>
-                        </div>
-                      </div>
-                      <span class="band-badge band-${escapeHtml(s.band)}">${escapeHtml(bandLabel(s.band, t))}</span>
-                    </button>
-                  `;
-                })
-                .join("")}
-            </div>
-          `
-      }
     </div>
   `;
 }
@@ -579,6 +568,11 @@ function renderSettingsTab(t) {
   ];
 
   return `
+    <div class="settings-back-bar">
+      <button type="button" class="icon-btn handoff-back-btn" data-action="toggle-settings" title="${escapeHtml(t("settingsBackHealth"))}" aria-label="${escapeHtml(t("settingsBackHealth"))}">${ICONS.chevronLeft}</button>
+      <span class="settings-back-title">${escapeHtml(t("tabSettings"))}</span>
+    </div>
+
     <div class="card settings-group">
       <div>
         <div class="card-title">${ICONS.globe}<span>${escapeHtml(t("settingsLangTitle"))}</span></div>
@@ -889,15 +883,11 @@ function render() {
   let bodyHtml = "";
   if (state.error) {
     bodyHtml = `<div class="card">${escapeHtml(t("errorPrefix"))}${escapeHtml(state.error)}</div>`;
-  } else if (state.tab === "sessions") {
-    bodyHtml = renderSessionsTab(t);
   } else if (state.tab === "settings") {
     bodyHtml = renderSettingsTab(t);
   } else {
     bodyHtml = renderHealthTab(t);
   }
-
-  const interactiveCount = (state.sessions || []).filter((s) => !s.isBackground).length;
 
   rootEl.innerHTML = `
     <div class="sticky-chrome">
@@ -911,18 +901,6 @@ function render() {
           <button type="button" class="icon-btn ${state.tab === "settings" ? "active" : ""}" data-action="toggle-settings" data-tour="step-3" title="${escapeHtml(t("tabSettings"))}" aria-label="${escapeHtml(t("tabSettings"))}">${ICONS.gear}</button>
         </div>
       </header>
-      <nav class="tabbar">
-        <button type="button" class="tab-btn ${state.tab === "health" ? "active" : ""}" data-action="switch-tab" data-tab="health">
-          ${ICONS.pulse}
-          <span>${escapeHtml(t("tabHealth"))}</span>
-          ${state.analysis ? `<span class="tab-pill">${state.analysis.score}</span>` : ""}
-        </button>
-        <button type="button" class="tab-btn ${state.tab === "sessions" ? "active" : ""}" data-action="switch-tab" data-tab="sessions">
-          ${ICONS.layers}
-          <span>${escapeHtml(t("tabSessions"))}</span>
-          <span class="tab-pill">${interactiveCount}</span>
-        </button>
-      </nav>
       ${state.tab === "health" && !state.error ? renderContextBar(t) : ""}
     </div>
     <main class="content">
@@ -941,12 +919,7 @@ rootEl.addEventListener("click", async (e) => {
   const action = el.getAttribute("data-action");
   const t = createTranslator(state.locale);
 
-  if (action === "switch-tab") {
-    state.tab = el.getAttribute("data-tab") || "health";
-    state.showHandoffView = false;
-    state.tourActive = false;
-    render();
-  } else if (action === "toggle-settings") {
+  if (action === "toggle-settings") {
     state.tab = state.tab === "settings" ? "health" : "settings";
     state.showHandoffView = false;
     state.tourActive = false;
@@ -1037,26 +1010,12 @@ rootEl.addEventListener("click", async (e) => {
   } else if (action === "copy-compact") {
     await copyToClipboard(state.compactCommand || "/compact");
     showToast(t("toastCopied"));
-  } else if (action === "select-session") {
-    const cid = el.getAttribute("data-cid");
-    state.selectedConversationId = cid;
-    state.pinnedByUser = Boolean(cid && cid !== state.activeConversationId);
-    state.selectedTurnIndex = -1;
-    state.tab = "health";
-    state.showHandoffView = false;
-    await refreshState(cid);
   } else if (action === "follow-active") {
     state.pinnedByUser = false;
     state.selectedTurnIndex = -1;
     state.showHandoffView = false;
     await refreshState("");
     showToast(t("toastRefreshed"));
-  } else if (action === "set-session-filter") {
-    state.sessionProjectFilter = el.getAttribute("data-val") || "all";
-    render();
-  } else if (action === "toggle-bg-sessions") {
-    state.showBackgroundSessions = !state.showBackgroundSessions;
-    render();
   } else if (action === "set-display-mode") {
     await updateSettings({ displayMode: el.getAttribute("data-val") });
   } else if (action === "set-chat-trigger") {
@@ -1094,6 +1053,32 @@ rootEl.addEventListener("click", async (e) => {
 
 rootEl.addEventListener("change", async (e) => {
   const selAction = e.target.getAttribute?.("data-action-select");
+  if (selAction === "switch-project") {
+    const projKey = e.target.value;
+    if (projKey) {
+      const t = createTranslator(state.locale);
+      const { byKey } = buildProjectGroups(t);
+      const grp = byKey.get(projKey);
+      state.selectedProjectKey = projKey;
+      state.showHandoffView = false;
+      if (grp && grp.sessions.length > 0) {
+        const nextSess = grp.sessions.find((s) => s.isActive) || grp.sessions[0];
+        if (nextSess.conversationId !== state.selectedConversationId) {
+          state.selectedConversationId = nextSess.conversationId;
+          state.pinnedByUser = Boolean(
+            state.activeConversationId && nextSess.conversationId !== state.activeConversationId
+          );
+          state.selectedTurnIndex = -1;
+          await refreshState(nextSess.conversationId);
+        } else {
+          render();
+        }
+      } else {
+        render();
+      }
+    }
+    return;
+  }
   if (selAction === "switch-session") {
     const cid = e.target.value;
     if (cid && cid !== state.selectedConversationId) {
@@ -1169,14 +1154,14 @@ async function init() {
     }
     applyPayload(mock.payload, false);
     if (mock.tab) {
-      state.tab = mock.tab;
-      if (mock.tab !== "health") state.tourActive = false;
+      state.tab = mock.tab === "settings" ? "settings" : "health";
+      if (state.tab !== "health") state.tourActive = false;
       render();
     }
     return;
   }
 
-  app = new App({ name: "Context Dock", version: "1.5.0" });
+  app = new App({ name: "Context Dock", version: "1.6.0" });
   app.ontoolresult = (result) => {
     if (result?.structuredContent) {
       applyPayload(result.structuredContent, false);

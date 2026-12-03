@@ -86,7 +86,7 @@ async function main() {
   const manager = new ContextDockManager({ dataDir });
 
   const server = new McpServer(
-    { name: "context-dock", version: "1.5.0" },
+    { name: "context-dock", version: "1.6.0" },
     { capabilities: { resources: {}, tools: {} } }
   );
 
@@ -127,9 +127,10 @@ async function main() {
       resolvedConv.conversationId
     );
     const sessions = includeSessions
-      ? manager.listRecentConversations(25, settings, {
+      ? manager.listRecentConversations(50, settings, {
           envMeta,
           activeConversationId: autoConv.conversationId || "",
+          includeBackground: false,
         })
       : [];
     const handoff = buildHandoffDraft({
@@ -150,11 +151,20 @@ async function main() {
           }
         : null);
 
+    const registeredProjects = Array.from(envMeta.projectsIndex.byId.values())
+      .filter((p) => p.name && p.id !== "outside-of-project")
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        isSidecar: Boolean(p.isSidecar),
+      }));
+
     return {
       ok: true,
       initialTab,
       workspace: resolvedWorkspace,
       currentProject,
+      registeredProjects,
       activeConversationId,
       isManualSelection,
       settings,

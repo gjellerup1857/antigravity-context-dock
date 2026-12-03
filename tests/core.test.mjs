@@ -1085,3 +1085,33 @@ test("17. Interactive drill-down: rich per-turn details, smart culprit attributi
     assert.match(sharedSrc, new RegExp(act), `shared.js must render ${act}`);
   }
 });
+
+test("18. Cascading project -> dynamic session dropdowns, tabbar removed, and scratch filenames never become project names", () => {
+  const panelSrc = fs.readFileSync(path.join(ROOT, "ui", "src", "panel.js"), "utf8");
+
+  // 1. Tabbar and Sessions tab completely removed
+  assert.doesNotMatch(panelSrc, /<nav class="tabbar">/);
+  assert.doesNotMatch(panelSrc, /renderSessionsTab/);
+
+  // 2. Cascading project selector & dynamic session selector exist
+  assert.match(panelSrc, /id="cd-project-select"/);
+  assert.match(panelSrc, /data-action-select="switch-project"/);
+  assert.match(panelSrc, /id="cd-session-select"/);
+  assert.match(panelSrc, /data-action-select="switch-session"/);
+  assert.match(panelSrc, /buildProjectGroups/);
+
+  // 3. Scratch file paths extract parent folder name, never filenames like main.py / run_daily.sh / main.go
+  const emptyIdx = { byId: new Map(), folderMatchers: [] };
+  assert.equal(
+    matchProjectByPath(emptyIdx, "/Users/demo/.gemini/antigravity/scratch/awesome-daily-collector/main.py")?.name,
+    "awesome-daily-collector"
+  );
+  assert.equal(
+    matchProjectByPath(emptyIdx, "/Users/demo/.gemini/antigravity/scratch/main.go")?.name,
+    "scratch"
+  );
+  assert.equal(
+    matchProjectByPath(emptyIdx, "/Users/demo/.gemini/antigravity/scratch/run_daily.sh")?.name,
+    "scratch"
+  );
+});

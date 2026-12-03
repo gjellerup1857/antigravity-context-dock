@@ -377,11 +377,19 @@ export function matchProjectByPath(projectsIndex, targetPath = "") {
     }
   }
   if (isScratchWorkspacePath(resolved)) {
+    const norm = resolved.replace(/\\/g, "/");
+    const m = norm.match(/\/\.gemini\/antigravity(?:-cli)?\/scratch\/([^/]+)/i);
+    const sub = m?.[1] || "";
+    // Never treat a filename like main.py / main.go / run_daily.sh as a project folder name
+    const looksLikeFile = /\.[a-z0-9]{1,8}$/i.test(sub);
+    const folderName = sub && !looksLikeFile ? sub : "scratch";
+    const scratchRoot = norm.replace(/(\/\.gemini\/antigravity(?:-cli)?\/scratch)(?:\/.*)?$/i, "$1");
+    const folderPath = sub && !looksLikeFile ? path.resolve(scratchRoot, sub) : path.resolve(scratchRoot);
     return {
       id: "",
-      name: path.basename(resolved) || "scratch",
+      name: folderName,
       isSidecar: true,
-      folderPath: resolved,
+      folderPath,
     };
   }
   return null;
@@ -2004,11 +2012,22 @@ export class ContextDockManager {
     }
 
     if (workspace) {
+      const resolvedWs = path.resolve(workspace);
+      let dirForName = resolvedWs;
+      try {
+        if (fs.existsSync(resolvedWs) && fs.statSync(resolvedWs).isFile()) {
+          dirForName = path.dirname(resolvedWs);
+        }
+      } catch {}
+      const candidateName = path.basename(dirForName);
+      const safeName = /\.[a-z0-9]{1,8}$/i.test(candidateName)
+        ? path.basename(path.dirname(dirForName))
+        : candidateName;
       return {
         projectId: "",
-        projectName: path.basename(path.resolve(workspace)),
-        isSidecar: isScratchWorkspacePath(workspace),
-        workspace: path.resolve(workspace),
+        projectName: safeName || "",
+        isSidecar: isScratchWorkspacePath(dirForName),
+        workspace: dirForName,
       };
     }
 
