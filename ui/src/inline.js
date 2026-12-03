@@ -40,6 +40,7 @@ let state = {
     locale: "auto",
   },
   analysis: null,
+  hostConversationId: "",
   handoff: null,
   compactCommand: "/compact",
   handoffOpts: {
@@ -89,6 +90,9 @@ function applyPayload(payload, preserveMode = false) {
   state.locale = detectLocale(state.settings.locale);
   applyCustomAppearance(state.settings);
 
+  if (typeof payload.hostConversationId === "string" && payload.hostConversationId) {
+    state.hostConversationId = payload.hostConversationId;
+  }
   if (payload.analysis) state.analysis = payload.analysis;
   if (payload.handoff) {
     state.handoff = payload.handoff;
@@ -111,6 +115,7 @@ async function callServer(name, args = {}) {
 async function rebuildHandoff() {
   const payload = await callServer("cd_build_handoff", {
     conversationId: state.analysis?.conversationId || undefined,
+    hostConversationId: state.hostConversationId || undefined,
     ...state.handoffOpts,
   });
   if (payload?.handoff) {
@@ -400,10 +405,15 @@ rootEl.addEventListener("click", async (e) => {
   } else if (action === "toggle-lang") {
     state.locale = state.locale === "zh-TW" ? "en" : "zh-TW";
     render();
-    await callServer("cd_update_settings", { locale: state.locale });
+    await callServer("cd_update_settings", {
+      locale: state.locale,
+      conversationId: state.analysis?.conversationId || undefined,
+      hostConversationId: state.hostConversationId || undefined,
+    });
   } else if (action === "refresh") {
     const payload = await callServer("cd_get_state", {
       conversationId: state.analysis?.conversationId || undefined,
+      hostConversationId: state.hostConversationId || undefined,
       includeSessions: false,
     });
     if (payload) applyPayload(payload, true);
@@ -449,7 +459,7 @@ async function init() {
     return;
   }
 
-  app = new App({ name: "Context Dock Inline", version: "1.6.0" });
+  app = new App({ name: "Context Dock Inline", version: "1.6.1" });
   app.ontoolresult = (result) => {
     if (result?.structuredContent) {
       applyPayload(result.structuredContent, false);

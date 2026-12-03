@@ -1,6 +1,6 @@
 {
   "name": "context-dock",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "Cross-platform Antigravity MCP App plugin for real-time conversation health monitoring, color-coded Turn Minimap, 0-token chat health alerts, and Smart Handoff.",
   "type": "module",
   "license": "MIT",

@@ -47,6 +47,7 @@ let state = {
   selectedConversationId: "",
   selectedProjectKey: "",
   activeConversationId: "",
+  hostConversationId: "",
   pinnedByUser: false,
   currentProject: null,
   registeredProjects: [],
@@ -141,6 +142,12 @@ function applyPayload(payload, preserveTab = false) {
       }
     }
   }
+  if (typeof payload.hostConversationId === "string" && payload.hostConversationId) {
+    if (state.hostConversationId && state.hostConversationId !== payload.hostConversationId) {
+      state.pinnedByUser = false;
+    }
+    state.hostConversationId = payload.hostConversationId;
+  }
   if (typeof payload.activeConversationId === "string") {
     state.activeConversationId = payload.activeConversationId;
   } else if (payload.analysis?.conversationId && !state.activeConversationId) {
@@ -215,6 +222,7 @@ async function refreshState(conversationId = null) {
   try {
     const payload = await callServer("cd_get_state", {
       conversationId: targetCid || undefined,
+      hostConversationId: state.hostConversationId || undefined,
       includeSessions: true,
     });
     if (payload) applyPayload(payload, true);
@@ -230,6 +238,7 @@ async function updateSettings(patch, silent = false) {
     const payload = await callServer("cd_update_settings", {
       ...patch,
       conversationId: state.selectedConversationId || undefined,
+      hostConversationId: state.hostConversationId || undefined,
     });
     if (payload && payload.analysis) {
       applyPayload(payload, true);
@@ -249,6 +258,7 @@ async function rebuildHandoff() {
   try {
     const payload = await callServer("cd_build_handoff", {
       conversationId: state.selectedConversationId || undefined,
+      hostConversationId: state.hostConversationId || undefined,
       ...state.handoffOpts,
     });
     if (payload?.handoff) {
@@ -1143,6 +1153,21 @@ window.addEventListener("resize", () => {
   if (state.tourActive) positionSpotlightOverlay();
 });
 
+function extractHostContextConversationId(ctx) {
+  if (!ctx || typeof ctx !== "object") return "";
+  const candidates = [
+    ctx["antigravity.google/conversation_id"],
+    ctx.conversationId,
+    ctx.conversation_id,
+    ctx.toolInfo?._meta?.["antigravity.google/conversation_id"],
+    ctx.toolInfo?.conversationId,
+  ];
+  for (const c of candidates) {
+    if (typeof c === "string" && c.trim()) return c.trim();
+  }
+  return "";
+}
+
 // Bootstrap
 async function init() {
   if (isMockMode) {
@@ -1161,20 +1186,31 @@ async function init() {
     return;
   }
 
-  app = new App({ name: "Context Dock", version: "1.6.0" });
+  app = new App({ name: "Context Dock", version: "1.6.1" });
   app.ontoolresult = (result) => {
     if (result?.structuredContent) {
       applyPayload(result.structuredContent, false);
     }
   };
   app.onhostcontextchanged = (ctx) => {
+    const nextHostCid = extractHostContextConversationId(ctx);
+    if (nextHostCid && nextHostCid !== state.hostConversationId) {
+      state.hostConversationId = nextHostCid;
+      state.pinnedByUser = false;
+      refreshState("");
+    }
     syncHostTheme(ctx);
     applyCustomAppearance(state.settings);
   };
 
   try {
     await app.connect();
-    syncHostTheme(app.getHostContext?.());
+    const initialCtx = app.getHostContext?.();
+    const initialHostCid = extractHostContextConversationId(initialCtx);
+    if (initialHostCid && !state.hostConversationId) {
+      state.hostConversationId = initialHostCid;
+    }
+    syncHostTheme(initialCtx);
     // Wait briefly for initial ontoolresult; if opened directly without payload, fetch state
     setTimeout(() => {
       if (state.loading) refreshState("");

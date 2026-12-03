@@ -1115,3 +1115,209 @@ test("18. Cascading project -> dynamic session dropdowns, tabbar removed, and sc
     "scratch"
   );
 });
+
+test("19. Host extra._meta conversation_id locks owning project chat (Nraft.do vs active antigravity), viewTime beats background hook, and gitFolder projects resolve", async () => {
+  const tmp = mkTmpDir("cd-host-lock-");
+  const brainDir = path.join(tmp, "brain");
+  const annDir = path.join(tmp, "annotations");
+  const projDir = path.join(tmp, "projects");
+  const dataDir = path.join(tmp, "data");
+  const wsParent = path.join(tmp, "antigravity");
+  const wsChild = path.join(wsParent, "Nraft.do");
+  const wsGit = path.join(tmp, "Default Project", "BraveBar");
+  fs.mkdirSync(wsChild, { recursive: true });
+  fs.mkdirSync(wsGit, { recursive: true });
+  fs.mkdirSync(annDir, { recursive: true });
+  fs.mkdirSync(projDir, { recursive: true });
+
+  fs.writeFileSync(
+    path.join(projDir, "p-agy.json"),
+    JSON.stringify({
+      id: "p-agy",
+      name: "antigravity",
+      projectResources: { resources: [{ folderUri: `file://${wsParent}` }] },
+    })
+  );
+  fs.writeFileSync(
+    path.join(projDir, "p-nraft.json"),
+    JSON.stringify({
+      id: "p-nraft",
+      name: "Nraft.do",
+      projectResources: { resources: [{ folderUri: `file://${wsChild}` }] },
+    })
+  );
+  fs.writeFileSync(
+    path.join(projDir, "p-git.json"),
+    JSON.stringify({
+      id: "p-git",
+      name: "BraveBar",
+      projectResources: {
+        resources: [{ gitFolder: { folderUri: `file://${wsGit}`, defaultBranch: "main" } }],
+      },
+    })
+  );
+
+  // Verify gitFolder.folderUri support in loadProjectsIndex
+  const idx = loadProjectsIndex([projDir]);
+  assert.equal(matchProjectByPath(idx, path.join(wsGit, "src", "main.ts"))?.name, "BraveBar");
+
+  // Create noisy Nraft.do transcript (15 relative /docs/... links before the real project path)
+  const noiseLinks = Array.from({ length: 15 }, (_, i) => `/docs/user_feedback_transfer/img_${i}.png`).join(" ");
+  const tpNraft = path.join(brainDir, "conv-nraft", ".system_generated", "logs", "transcript.jsonl");
+  writeJsonl(tpNraft, [
+    { step_index: 0, type: "USER_INPUT", content: `<USER_REQUEST>Fix editor lag ${noiseLinks}</USER_REQUEST>` },
+    {
+      step_index: 1,
+      type: "PLANNER_RESPONSE",
+      input_tokens: 15000,
+      cache_read_tokens: 80000,
+      tool_calls: [{ name: "edit_file", args: { Path: path.join(wsChild, "frontend", "Editor.tsx") } }],
+    },
+  ]);
+
+  const tpAgy = path.join(brainDir, "conv-agy", ".system_generated", "logs", "transcript.jsonl");
+  writeJsonl(tpAgy, [
+    { step_index: 0, type: "USER_INPUT", content: "<USER_REQUEST>Build Context Dock</USER_REQUEST>" },
+    {
+      step_index: 1,
+      type: "PLANNER_RESPONSE",
+      input_tokens: 20000,
+      cache_read_tokens: 240000,
+      tool_calls: [{ name: "edit_file", args: { Path: path.join(wsParent, "README.md") } }],
+    },
+  ]);
+
+  // Nraft.do was viewed 5s AFTER antigravity, while antigravity keeps firing Hooks in the background
+  const baseSec = Math.floor(Date.now() / 1000) - 30;
+  fs.writeFileSync(
+    path.join(annDir, "conv-agy.pbtxt"),
+    `title:"Antigravity Skills Security"  last_user_view_time:{seconds:${baseSec}  nanos:0}\n`
+  );
+  fs.writeFileSync(
+    path.join(annDir, "conv-nraft.pbtxt"),
+    `title:"編輯器打字卡頓與重複輸入修復"  last_user_view_time:{seconds:${baseSec + 5}  nanos:0}  pinned:true\n`
+  );
+
+  const mgr = new ContextDockManager({
+    dataDir,
+    brainDirs: [brainDir],
+    annotationsDirs: [annDir],
+    projectsDirs: [projDir],
+  });
+  // Simulate active Hook running in conv-agy right now (newer than conv-nraft's viewTimeMs)
+  mgr.recordSessionActivity({
+    conversationId: "conv-agy",
+    transcriptPath: tpAgy,
+    workspace: wsParent,
+    projectId: "p-agy",
+  });
+
+  // 1. peekTranscriptPathHints must skip relative /docs/... noise and resolve Nraft.do
+  const hints = mgr.peekTranscriptPathHints(tpNraft, idx);
+  assert.equal(mgr.inferProjectInfo({ pathHints: hints, projectsIndex: idx }).projectName, "Nraft.do");
+
+  // 2. Fallback (no host_context): more recently viewed conv-nraft must NOT be overridden by conv-agy's background Hook
+  const fallbackRes = mgr.resolveCurrentConversation("", null, []);
+  assert.equal(fallbackRes.conversationId, "conv-nraft");
+
+  // 3. E2E over bundled dist/server.mjs with Antigravity host _meta["antigravity.google/conversation_id"]
+  // Even when conv-agy has a NEWER viewTimeMs AND newer Hook, host _meta must lock to conv-nraft!
+  fs.writeFileSync(
+    path.join(annDir, "conv-agy.pbtxt"),
+    `title:"Antigravity Skills Security"  last_user_view_time:{seconds:${baseSec + 120}  nanos:0}\n`
+  );
+
+  const proc = spawn(
+    process.execPath,
+    [path.join(ROOT, "dist", "server.mjs"), `--data-dir=${dataDir}`],
+    {
+      env: {
+        ...process.env,
+        CONTEXT_DOCK_BRAIN_DIR: brainDir,
+        CONTEXT_DOCK_ANNOTATIONS_DIR: annDir,
+        CONTEXT_DOCK_PROJECTS_DIR: projDir,
+      },
+      stdio: ["pipe", "pipe", "pipe"],
+    }
+  );
+
+  let buf = "";
+  const pending = new Map();
+  proc.stdout.on("data", (chunk) => {
+    buf += chunk.toString("utf8");
+    let nl;
+    while ((nl = buf.indexOf("\n")) !== -1) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line) continue;
+      try {
+        const msg = JSON.parse(line);
+        if (msg.id !== undefined && pending.has(msg.id)) {
+          pending.get(msg.id)(msg);
+          pending.delete(msg.id);
+        }
+      } catch {}
+    }
+  });
+
+  let nextId = 1;
+  const rpc = (method, params = {}) =>
+    new Promise((resolve, reject) => {
+      const id = nextId++;
+      const timer = setTimeout(() => reject(new Error(`RPC timeout: ${method}`)), 5000);
+      pending.set(id, (msg) => {
+        clearTimeout(timer);
+        resolve(msg);
+      });
+      proc.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+    });
+
+  try {
+    await rpc("initialize", {
+      protocolVersion: "2025-03-26",
+      capabilities: {},
+      clientInfo: { name: "antigravity-host-sim", version: "2.0.0" },
+    });
+
+    // Open Context Dock from Nraft.do conversation (host supplies antigravity.google/conversation_id in _meta)
+    const openRes = await rpc("tools/call", {
+      name: "open_context_dock",
+      arguments: {},
+      _meta: {
+        "antigravity.google/conversation_id": "conv-nraft",
+        "antigravity.google/artifacts_dir": path.join(brainDir, "conv-nraft"),
+      },
+    });
+    const sc1 = openRes.result.structuredContent;
+    assert.equal(sc1.ok, true);
+    assert.equal(sc1.analysis.conversationId, "conv-nraft");
+    assert.equal(sc1.activeConversationId, "conv-nraft");
+    assert.equal(sc1.hostConversationId, "conv-nraft");
+    assert.equal(sc1.isManualSelection, false);
+    assert.equal(sc1.analysis.projectName, "Nraft.do");
+    assert.equal(sc1.analysis.selectionReason, "host_context");
+
+    // Manual switch to inspect conv-agy while preserving hostConversationId=conv-nraft
+    const switchRes = await rpc("tools/call", {
+      name: "cd_get_state",
+      arguments: { conversationId: "conv-agy", hostConversationId: "conv-nraft" },
+    });
+    const sc2 = switchRes.result.structuredContent;
+    assert.equal(sc2.analysis.conversationId, "conv-agy");
+    assert.equal(sc2.activeConversationId, "conv-nraft");
+    assert.equal(sc2.isManualSelection, true);
+
+    // Return to active conversation without _meta (relies on frontend-forwarded hostConversationId)
+    const backRes = await rpc("tools/call", {
+      name: "cd_get_state",
+      arguments: { hostConversationId: "conv-nraft" },
+    });
+    const sc3 = backRes.result.structuredContent;
+    assert.equal(sc3.analysis.conversationId, "conv-nraft");
+    assert.equal(sc3.activeConversationId, "conv-nraft");
+    assert.equal(sc3.isManualSelection, false);
+    assert.equal(sc3.analysis.projectName, "Nraft.do");
+  } finally {
+    proc.kill();
+  }
+});

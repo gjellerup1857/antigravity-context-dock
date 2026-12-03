@@ -86,7 +86,7 @@ async function main() {
   const manager = new ContextDockManager({ dataDir });
 
   const server = new McpServer(
-    { name: "context-dock", version: "1.6.0" },
+    { name: "context-dock", version: "1.6.1" },
     { capabilities: { resources: {}, tools: {} } }
   );
 
@@ -101,8 +101,65 @@ async function main() {
     return [];
   }
 
+  function extractHostHints(extra) {
+    const out = { conversationId: "", artifactsDir: "", projectId: "", workspace: "" };
+    if (!extra || typeof extra !== "object") return out;
+    const sources = [
+      extra._meta,
+      extra._meta?.["com.google.antigravity/context"],
+      extra._meta?.["com.google.antigravity"],
+      extra._meta?.antigravity,
+      extra.requestInfo,
+    ].filter((s) => s && typeof s === "object");
+    for (const s of sources) {
+      if (!out.conversationId) {
+        const cid =
+          s["antigravity.google/conversation_id"] ||
+          s["com.google.antigravity/conversation_id"] ||
+          s.conversationId ||
+          s.conversation_id ||
+          s.cascadeId ||
+          s.cascade_id ||
+          s["antigravity.google/root_conversation_id"] ||
+          "";
+        if (typeof cid === "string" && cid.trim()) out.conversationId = cid.trim();
+      }
+      if (!out.artifactsDir) {
+        const ad =
+          s["antigravity.google/artifacts_dir"] ||
+          s["com.google.antigravity/artifacts_dir"] ||
+          s.artifactsDir ||
+          s.artifactDirectoryPath ||
+          "";
+        if (typeof ad === "string" && ad.trim()) out.artifactsDir = ad.trim();
+      }
+      if (!out.projectId) {
+        const pid =
+          s["antigravity.google/project_id"] ||
+          s["com.google.antigravity/project_id"] ||
+          s.projectId ||
+          s.project_id ||
+          "";
+        if (typeof pid === "string" && pid.trim()) out.projectId = pid.trim();
+      }
+      if (!out.workspace) {
+        const ws =
+          s["antigravity.google/workspace"] ||
+          s.workspace ||
+          s.workspacePath ||
+          s.workspace_path ||
+          s.cwd ||
+          "";
+        if (typeof ws === "string" && ws.trim()) out.workspace = ws.trim();
+      }
+    }
+    return out;
+  }
+
   async function buildStatePayload({
     conversationId = "",
+    hostConversationId = "",
+    hostArtifactsDir = "",
     workspace = "",
     initialTab = "health",
     includeSessions = true,
@@ -110,10 +167,19 @@ async function main() {
     const settings = manager.getSettings();
     const mcpRoots = await getMcpRoots();
     const envMeta = manager.collectEnvironmentMetadata();
-    const autoConv = manager.resolveCurrentConversation("", settings, mcpRoots, { envMeta });
-    const resolvedConv = conversationId
-      ? manager.resolveCurrentConversation(conversationId, settings, mcpRoots, { envMeta })
-      : autoConv;
+    const autoConv = manager.resolveCurrentConversation("", settings, mcpRoots, {
+      envMeta,
+      hostConversationId,
+      hostArtifactsDir,
+    });
+    const resolvedConv =
+      conversationId && conversationId !== autoConv.conversationId
+        ? manager.resolveCurrentConversation(conversationId, settings, mcpRoots, {
+            envMeta,
+            hostConversationId,
+            hostArtifactsDir,
+          })
+        : autoConv;
 
     const rawAnalysis = analyzeTranscript(
       resolvedConv.transcriptPath,
@@ -166,6 +232,7 @@ async function main() {
       currentProject,
       registeredProjects,
       activeConversationId,
+      hostConversationId: hostConversationId || "",
       isManualSelection,
       settings,
       defaults: DEFAULT_SETTINGS,
@@ -251,10 +318,14 @@ async function main() {
         },
       },
     },
-    async (args = {}) => {
+    async (args = {}, extra = {}) => {
       try {
+        const hostHints = extractHostHints(extra);
         const payload = await buildStatePayload({
           conversationId: args.conversationId || "",
+          hostConversationId: hostHints.conversationId || "",
+          hostArtifactsDir: hostHints.artifactsDir || "",
+          workspace: hostHints.workspace || "",
           initialTab: args.tab || "health",
           includeSessions: true,
         });
@@ -292,10 +363,14 @@ async function main() {
         ui: { resourceUri: INLINE_URI },
       },
     },
-    async (args = {}) => {
+    async (args = {}, extra = {}) => {
       try {
+        const hostHints = extractHostHints(extra);
         const payload = await buildStatePayload({
           conversationId: args.conversationId || "",
+          hostConversationId: hostHints.conversationId || "",
+          hostArtifactsDir: hostHints.artifactsDir || "",
+          workspace: hostHints.workspace || "",
           initialTab: args.mode || "health",
           includeSessions: false,
         });
@@ -329,10 +404,14 @@ async function main() {
         ui: { resourceUri: INLINE_URI },
       },
     },
-    async (args = {}) => {
+    async (args = {}, extra = {}) => {
       try {
+        const hostHints = extractHostHints(extra);
         const payload = await buildStatePayload({
           conversationId: args.conversationId || "",
+          hostConversationId: hostHints.conversationId || "",
+          hostArtifactsDir: hostHints.artifactsDir || "",
+          workspace: hostHints.workspace || "",
           initialTab: "handoff",
           includeSessions: false,
         });
@@ -359,16 +438,21 @@ async function main() {
       description: "Fetch fresh conversation health analysis, session list, and settings.",
       inputSchema: {
         conversationId: z.string().optional(),
+        hostConversationId: z.string().optional(),
         includeSessions: z.boolean().optional(),
       },
       _meta: {
         ui: { resourceUri: PANEL_URI, visibility: ["app"] },
       },
     },
-    async (args = {}) => {
+    async (args = {}, extra = {}) => {
       try {
+        const hostHints = extractHostHints(extra);
         const payload = await buildStatePayload({
           conversationId: args.conversationId || "",
+          hostConversationId: hostHints.conversationId || args.hostConversationId || "",
+          hostArtifactsDir: hostHints.artifactsDir || "",
+          workspace: hostHints.workspace || "",
           includeSessions: args.includeSessions !== false,
         });
         return okResult("Refreshed", payload);
@@ -405,17 +489,22 @@ async function main() {
         onboardingCompleted: z.boolean().optional(),
         locale: z.enum(VALID_LOCALES).optional(),
         conversationId: z.string().optional(),
+        hostConversationId: z.string().optional(),
       },
       _meta: {
         ui: { resourceUri: PANEL_URI, visibility: ["app"] },
       },
     },
-    async (args = {}) => {
+    async (args = {}, extra = {}) => {
       try {
-        const { conversationId, ...patch } = args;
+        const { conversationId, hostConversationId, ...patch } = args;
+        const hostHints = extractHostHints(extra);
         manager.saveSettings(patch);
         const payload = await buildStatePayload({
           conversationId: conversationId || "",
+          hostConversationId: hostHints.conversationId || hostConversationId || "",
+          hostArtifactsDir: hostHints.artifactsDir || "",
+          workspace: hostHints.workspace || "",
           includeSessions: true,
         });
         return okResult("Settings updated", payload);
@@ -433,6 +522,7 @@ async function main() {
       description: "Regenerate the Smart Handoff markdown prompt with custom section toggles.",
       inputSchema: {
         conversationId: z.string().optional(),
+        hostConversationId: z.string().optional(),
         includeGoal: z.boolean().optional(),
         includeFiles: z.boolean().optional(),
         includeGit: z.boolean().optional(),
@@ -444,16 +534,21 @@ async function main() {
         ui: { resourceUri: INLINE_URI, visibility: ["app"] },
       },
     },
-    async (args = {}) => {
+    async (args = {}, extra = {}) => {
       try {
         const settings = manager.getSettings();
         const mcpRoots = await getMcpRoots();
         const envMeta = manager.collectEnvironmentMetadata();
+        const hostHints = extractHostHints(extra);
         const resolvedConv = manager.resolveCurrentConversation(
           args.conversationId || "",
           settings,
           mcpRoots,
-          { envMeta }
+          {
+            envMeta,
+            hostConversationId: hostHints.conversationId || args.hostConversationId || "",
+            hostArtifactsDir: hostHints.artifactsDir || "",
+          }
         );
         const rawAnalysis = analyzeTranscript(
           resolvedConv.transcriptPath,

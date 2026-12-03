@@ -333,7 +333,7 @@ export function loadProjectsIndex(projectsDirs = []) {
         ? data.projectResources.resources
         : [];
       for (const r of resources) {
-        const folderPath = fileUriToPath(r?.folderUri || "");
+        const folderPath = fileUriToPath(r?.folderUri || r?.gitFolder?.folderUri || "");
         if (folderPath) folders.push(folderPath);
       }
       const entry = {
@@ -1915,25 +1915,59 @@ export class ContextDockManager {
     return paths;
   }
 
-  peekTranscriptPathHints(transcriptPath) {
+  peekTranscriptPathHints(transcriptPath, projectsIndex = null) {
     if (!transcriptPath || !fs.existsSync(transcriptPath)) return [];
     const hints = [];
     const seen = new Set();
     let fd = -1;
     try {
       const stat = fs.statSync(transcriptPath);
-      const chunkSize = Math.min(stat.size, 65536);
-      if (chunkSize <= 0) return [];
+      if (stat.size <= 0) return [];
       fd = fs.openSync(transcriptPath, "r");
-      const buf = Buffer.allocUnsafe(chunkSize);
-      fs.readSync(fd, buf, 0, chunkSize, 0);
-      const text = buf.toString("utf8");
-      for (const m of text.matchAll(/(?:\/[A-Za-z0-9._\u4e00-\u9fff-]+){2,}/g)) {
-        const candidate = m[0];
+      const headSize = Math.min(stat.size, 131072);
+      const headBuf = Buffer.allocUnsafe(headSize);
+      fs.readSync(fd, headBuf, 0, headSize, 0);
+      let text = headBuf.toString("utf8");
+      if (stat.size > headSize) {
+        const tailSize = Math.min(stat.size - headSize, 65536);
+        const tailBuf = Buffer.allocUnsafe(tailSize);
+        fs.readSync(fd, tailBuf, 0, tailSize, stat.size - tailSize);
+        text += "\n" + tailBuf.toString("utf8");
+      }
+
+      // 1. Direct longest-first match against registered project folders (handles spaces like "WordPress Sites")
+      const matchers = projectsIndex?.folderMatchers || [];
+      if (matchers.length > 0) {
+        const normText = text.replace(/\\\\/g, "/");
+        const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const validFolders = matchers.filter((m) => m.folderPath && m.folderPath.length >= 4);
+        if (validFolders.length > 0) {
+          const re = new RegExp(
+            "(" + validFolders.map((m) => esc(m.folderPath.replace(/\\/g, "/"))).join("|") + ")(?=[/\\\\\"'\\s),:;\\]`]|$)",
+            "g"
+          );
+          const counts = new Map();
+          for (const m of normText.matchAll(re)) {
+            const fp = m[1];
+            counts.set(fp, (counts.get(fp) || 0) + 1);
+          }
+          const ranked = Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
+          for (const [fp] of ranked.slice(0, 6)) {
+            if (!seen.has(fp)) {
+              seen.add(fp);
+              hints.push(fp);
+            }
+          }
+        }
+      }
+
+      // 2. Fallback: extract real absolute paths (skip short relative web/doc paths like /docs/...)
+      for (const m of text.matchAll(/(?:\/(?:Users|home|workspace|workspaces|var|opt|srv|Volumes|mnt|Projects|tmp)\/[^\s"\\<>|*?`']{2,}|[A-Za-z]:\\[^\s"<>|*?`']{2,})/g)) {
+        const candidate = m[0].replace(/[.,;:)\]]+$/, "");
         if (!candidate || seen.has(candidate) || isSystemPathHint(candidate)) continue;
         seen.add(candidate);
         hints.push(candidate);
-        if (hints.length >= 12) break;
+        if (hints.length >= 18) break;
       }
     } catch {
       return [];
@@ -2273,12 +2307,32 @@ export class ContextDockManager {
       else interactive.push(c);
     }
 
+    const maxInteractiveViewMs = interactive.reduce((mx, c) => Math.max(mx, c.viewTimeMs || 0), 0);
+    const effectiveFocusMs = (c) => {
+      if (c.isBackground) return 0;
+      if (c.viewTimeMs > 0 && c.viewTimeMs < maxInteractiveViewMs) {
+        return c.viewTimeMs;
+      }
+      return Math.max(c.viewTimeMs || 0, c.hookTimeMs || 0);
+    };
+
     // Prioritize interactive conversations so subagents/automations never crowd out user threads
-    interactive.sort((a, b) => (b.focusTimeMs - a.focusTimeMs) || (b.activityMs - a.activityMs));
+    interactive.sort(
+      (a, b) => (effectiveFocusMs(b) - effectiveFocusMs(a)) || (b.activityMs - a.activityMs)
+    );
     background.sort((a, b) => b.activityMs - a.activityMs);
 
     const maxInteractive = Math.max(1, limit);
     const pickedInteractive = interactive.slice(0, maxInteractive);
+    if (
+      options.activeConversationId &&
+      !pickedInteractive.some((c) => c.conversationId === options.activeConversationId)
+    ) {
+      const activeCand = candidates.get(options.activeConversationId);
+      if (activeCand && !activeCand.isArchived) {
+        pickedInteractive.unshift(activeCand);
+      }
+    }
     const includeBackground = options.includeBackground !== false;
     const maxBg = includeBackground ? Math.min(8, Math.max(3, Math.floor(maxInteractive / 3))) : 0;
     const picked = includeBackground
@@ -2342,32 +2396,57 @@ export class ContextDockManager {
         : { id: "", name: path.basename(rootPaths[0]), folderPath: rootPaths[0] };
     }
 
-    // 1. Explicit conversationId always wins (user switched manually or /context passed an ID)
-    if (explicitConversationId) {
-      const existing = candidates.get(explicitConversationId);
+    const resolveById = (cid, reason, hostArtifactsDir = "", allowMissingTranscript = false) => {
+      if (!cid) return null;
+      const existing = candidates.get(cid);
       if (existing) {
         return {
           ...existing,
-          selectionReason: "explicit",
+          selectionReason: reason,
           currentRootProject,
         };
       }
-      const tp = this.findTranscriptByConversationId(explicitConversationId);
-      if (tp) {
-        const ann = envMeta.annotationsMap.get(explicitConversationId);
+      const artifactTp = hostArtifactsDir
+        ? path.join(hostArtifactsDir, ".system_generated", "logs", "transcript.jsonl")
+        : "";
+      const tp =
+        (artifactTp && fs.existsSync(artifactTp) ? artifactTp : "") ||
+        this.findTranscriptByConversationId(cid);
+      if (tp || allowMissingTranscript) {
+        const ann = envMeta.annotationsMap.get(cid);
+        const trackedEntry = tracked.sessions?.[cid] || null;
         return {
-          conversationId: explicitConversationId,
-          transcriptPath: tp,
-          workspace: tracked.sessions?.[explicitConversationId]?.workspace || "",
-          projectId: tracked.sessions?.[explicitConversationId]?.projectId || "",
-          projectName: tracked.sessions?.[explicitConversationId]?.projectName || "",
+          conversationId: cid,
+          transcriptPath: tp || artifactTp || "",
+          workspace: trackedEntry?.workspace || "",
+          projectId: trackedEntry?.projectId || "",
+          projectName: trackedEntry?.projectName || "",
           officialTitle: ann?.title || "",
           isPinned: Boolean(ann?.pinned),
           isBackground: false,
-          selectionReason: "explicit",
+          selectionReason: reason,
           currentRootProject,
         };
       }
+      return null;
+    };
+
+    // 1. Explicit conversationId always wins (user switched manually or /context passed an ID)
+    if (explicitConversationId) {
+      const explicitMatch = resolveById(
+        explicitConversationId,
+        "explicit",
+        options.hostConversationId === explicitConversationId ? options.hostArtifactsDir || "" : "",
+        false
+      );
+      if (explicitMatch) return explicitMatch;
+    }
+
+    // 2. Host-authoritative owning conversation (e.g. Antigravity extra._meta["antigravity.google/conversation_id"])
+    const hostCid = String(options.hostConversationId || "").trim();
+    if (hostCid) {
+      const hostMatch = resolveById(hostCid, "host_context", options.hostArtifactsDir || "", true);
+      if (hostMatch) return hostMatch;
     }
 
     const allCandidates = Array.from(candidates.values()).filter((c) => !c.isArchived);
@@ -2389,16 +2468,27 @@ export class ContextDockManager {
       };
     }
 
+    // Prevent a background-running interactive chat's Hook timestamps from overriding a conversation
+    // that the user explicitly viewed more recently in the Antigravity UI.
+    const maxPoolViewMs = pool.reduce((mx, c) => Math.max(mx, c.viewTimeMs || 0), 0);
+    const effectiveFocusMs = (c) => {
+      if (c.isBackground) return 0;
+      if (c.viewTimeMs > 0 && c.viewTimeMs < maxPoolViewMs) {
+        return c.viewTimeMs;
+      }
+      return Math.max(c.viewTimeMs || 0, c.hookTimeMs || 0);
+    };
+
     // Lazy-infer project for top candidates lacking tracked workspace when mcpRoots scoping applies
     const sortedByFocus = [...pool].sort(
-      (a, b) => (b.focusTimeMs - a.focusTimeMs) || (b.mtimeMs - a.mtimeMs)
+      (a, b) => (effectiveFocusMs(b) - effectiveFocusMs(a)) || (b.mtimeMs - a.mtimeMs)
     );
 
     if (rootPaths.length > 0) {
       const topSlice = sortedByFocus.slice(0, 15);
       for (const c of topSlice) {
         if (!c.projectId && !c.workspace) {
-          const hints = this.peekTranscriptPathHints(c.transcriptPath);
+          const hints = this.peekTranscriptPathHints(c.transcriptPath, envMeta.projectsIndex);
           const inferred = this.inferProjectInfo({
             pathHints: hints,
             projectsIndex: envMeta.projectsIndex,
