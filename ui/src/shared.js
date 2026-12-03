@@ -36,6 +36,7 @@ export const ICONS = Object.freeze({
   compass: svgWrap('<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>', 15),
   globe: svgWrap('<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>', 15),
   arrowLeft: svgWrap('<line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>', 14),
+  chevronLeft: svgWrap('<polyline points="15 18 9 12 15 6"/>', 16),
   chevronDown: svgWrap('<polyline points="6 9 12 15 18 9"/>', 14),
   chevronUp: svgWrap('<polyline points="18 15 12 9 6 15"/>', 14),
   folder: svgWrap('<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>', 14),

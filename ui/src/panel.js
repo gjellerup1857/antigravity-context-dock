@@ -250,14 +250,14 @@ function renderHealthTab(t) {
     const h = state.handoff || { prompt: "", estimatedPromptTokens: 0, estimatedSavedTokens: 0 };
     return `
       <div class="card">
-        <div class="card-header">
-          <div>
-            <div class="card-title">${escapeHtml(t("handoffTitle"))}</div>
-            <div class="card-subtitle">${escapeHtml(t("handoffPromptSize", { size: fmtTok(h.estimatedPromptTokens) }))}</div>
-          </div>
-          <div style="display:flex;align-items:center;gap:8px;">
+        <div class="handoff-card-header">
+          <div class="handoff-header-bar">
+            <button type="button" class="icon-btn handoff-back-btn" data-action="close-handoff" title="${escapeHtml(t("btnBackHealth"))}" aria-label="${escapeHtml(t("btnBackHealth"))}">${ICONS.chevronLeft}</button>
             <span class="saving-pill">${escapeHtml(t("handoffSaving", { saved: fmtTok(h.estimatedSavedTokens) }))}</span>
-            <button type="button" class="btn btn-sm" data-action="close-handoff">${ICONS.arrowLeft}<span>${escapeHtml(t("btnBackHealth"))}</span></button>
+          </div>
+          <div class="handoff-title-block">
+            <div class="card-title handoff-full-title">${escapeHtml(t("handoffTitle"))}</div>
+            <div class="card-subtitle">${escapeHtml(t("handoffPromptSize", { size: fmtTok(h.estimatedPromptTokens) }))}</div>
           </div>
         </div>
         <div class="toggle-row">
@@ -1112,7 +1112,7 @@ async function init() {
     return;
   }
 
-  app = new App({ name: "Context Dock", version: "1.4.1" });
+  app = new App({ name: "Context Dock", version: "1.4.2" });
   app.ontoolresult = (result) => {
     if (result?.structuredContent) {
       applyPayload(result.structuredContent, false);

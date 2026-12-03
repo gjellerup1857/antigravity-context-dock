@@ -1702,10 +1702,43 @@ body.inline-mode .app-shell {
   font-weight: 700;
   color: var(--cd-green-fg);
   background: var(--cd-green-bg);
-  padding: 3px 10px;
+  padding: 4px 11px;
   border-radius: 999px;
   font-family: var(--cd-mono);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Smart Handoff Panel Header: icon-only "<" back left, saving pill top-right, full 100% width title */
+.handoff-card-header {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 15px;
+}
+
+.handoff-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.handoff-back-btn {
+  width: 32px;
+  height: 32px;
+}
+
+.handoff-title-block {
+  width: 100%;
+  min-width: 0;
+}
+
+.handoff-full-title {
+  display: block;
+  width: 100%;
 }
 
 /* Toast */

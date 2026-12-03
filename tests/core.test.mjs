@@ -968,12 +968,20 @@ test("16. Panel UX contract: icon-only topbar (16px+), dismissible notice, KPI t
   assert.doesNotMatch(actionsHtml, /<span>/);
   assert.doesNotMatch(panelSrc, /data-tab="settings"/);
 
-  // 4. Refresh, gear, close, and info SVG icons are at least 16x16px
-  for (const iconKey of ["refresh", "gear", "close", "info"]) {
+  // 4. Refresh, gear, close, chevronLeft, and info SVG icons are at least 16x16px
+  for (const iconKey of ["refresh", "gear", "close", "chevronLeft", "info"]) {
     const m = sharedSrc.match(new RegExp(`${iconKey}:\\s*svgWrap\\([^)]+,\\s*(\\d+)\\)`));
     assert.ok(m, `ICONS.${iconKey} must be defined`);
     assert.ok(Number(m[1]) >= 16, `ICONS.${iconKey} must be >= 16px, got ${m[1]}px`);
   }
+
+  // 4b. Smart Handoff panel header: icon-only "<" back button, top-right saving pill, 100% width title
+  const handoffBackMatch = panelSrc.match(/<button[^>]*data-action="close-handoff"[^>]*>([\s\S]*?)<\/button>/);
+  assert.ok(handoffBackMatch, "close-handoff back button must exist");
+  assert.match(handoffBackMatch[1], /ICONS\.chevronLeft/);
+  assert.doesNotMatch(handoffBackMatch[1], /<span>/);
+  assert.match(panelSrc, /handoff-header-bar/);
+  assert.match(panelSrc, /handoff-full-title/);
 
   // 5. Language selector & tour replay live inside Settings
   assert.match(panelSrc, /data-action="set-locale"/);
