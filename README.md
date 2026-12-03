@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/gjellerup1857/context-dock/releases/latest"><img src="https://img.shields.io/badge/version-v1.3.0-4f46e5?style=flat-square" alt="Version v1.3.0" /></a>
+  <a href="https://github.com/gjellerup1857/antigravity-context-dock/releases/latest"><img src="https://img.shields.io/badge/version-v1.3.0-4f46e5?style=flat-square" alt="Version v1.3.0" /></a>
   <img src="https://img.shields.io/badge/runtime_deps-0_(self--contained)-16a34a?style=flat-square" alt="Zero runtime dependencies" />
   <img src="https://img.shields.io/badge/chat_hook_cost-0_LLM_tokens-0284c7?style=flat-square" alt="Zero LLM tokens" />
   <img src="https://img.shields.io/badge/agy_plugin_validate-passing-16a34a?style=flat-square" alt="agy plugin validate passing" />
@@ -131,7 +131,7 @@ Context Dock reads real metrics from Antigravity's local `transcript.jsonl` (`in
 
 **macOS / Linux:**
 ```bash
-curl -fsSL https://github.com/gjellerup1857/context-dock/releases/latest/download/context-dock-v1.3.0.zip -o /tmp/context-dock.zip \
+curl -fsSL https://github.com/gjellerup1857/antigravity-context-dock/releases/latest/download/context-dock-v1.3.0.zip -o /tmp/context-dock.zip \
   && unzip -q -o /tmp/context-dock.zip -d /tmp/context-dock-pkg \
   && bash /tmp/context-dock-pkg/install.sh \
   && rm -rf /tmp/context-dock.zip /tmp/context-dock-pkg
@@ -139,15 +139,15 @@ curl -fsSL https://github.com/gjellerup1857/context-dock/releases/latest/downloa
 
 **Windows (PowerShell):**
 ```powershell
-Invoke-WebRequest https://github.com/gjellerup1857/context-dock/releases/latest/download/context-dock-v1.3.0.zip -OutFile "$env:TEMP\context-dock.zip"
+Invoke-WebRequest https://github.com/gjellerup1857/antigravity-context-dock/releases/latest/download/context-dock-v1.3.0.zip -OutFile "$env:TEMP\context-dock.zip"
 Expand-Archive "$env:TEMP\context-dock.zip" "$env:TEMP\context-dock-pkg" -Force
 & "$env:TEMP\context-dock-pkg\install.ps1"
 ```
 
 ### Option 2: Install from Source
 ```bash
-git clone https://github.com/gjellerup1857/context-dock.git
-cd context-dock
+git clone https://github.com/gjellerup1857/antigravity-context-dock.git
+cd antigravity-context-dock
 npm install
 npm run build
 npm test
@@ -188,10 +188,10 @@ Context Dock is part of the open-source **Antigravity Dock** suite — four zero
 
 | Plugin | Focus | Slash Commands | Repository |
 | :--- | :--- | :--- | :--- |
-| **Skill Dock** | Local skill library browser, on-demand loader & two-way diff sync | `/skill-dock` | [gjellerup1857/skill-dock](https://github.com/gjellerup1857/skill-dock) |
-| **Agent Dock** | Inline custom agent builder, `@rules:agent-` bridge & subagent radar | `/new-agent`, `/save-agent`, `/agent-dock` | [gjellerup1857/agent-dock](https://github.com/gjellerup1857/agent-dock) |
-| **MCP Dock** | Stdio / Streamable HTTP MCP creator, JSON importer & live tester | `/new-mcp`, `/mcp-dock` | [gjellerup1857/mcp-dock](https://github.com/gjellerup1857/mcp-dock) |
-| **Context Dock** | Conversation health score, color-coded Turn Minimap, 0-token alerts & Smart Handoff | `/context`, `/handoff`, `/context-dock` | [gjellerup1857/context-dock](https://github.com/gjellerup1857/context-dock) |
+| **Skill Dock** | Local skill library browser, on-demand loader & two-way diff sync | `/skill-dock` | [gjellerup1857/antigravity-skill-dock](https://github.com/gjellerup1857/antigravity-skill-dock) |
+| **Agent Dock** | Inline custom agent builder, `@rules:agent-` bridge & subagent radar | `/new-agent`, `/save-agent`, `/agent-dock` | [gjellerup1857/antigravity-agent-dock](https://github.com/gjellerup1857/antigravity-agent-dock) |
+| **MCP Dock** | Stdio / Streamable HTTP MCP creator, JSON importer & live tester | `/new-mcp`, `/mcp-dock` | [gjellerup1857/antigravity-mcp-dock](https://github.com/gjellerup1857/antigravity-mcp-dock) |
+| **Context Dock** | Conversation health score, color-coded Turn Minimap, 0-token alerts & Smart Handoff | `/context`, `/handoff`, `/context-dock` | [gjellerup1857/antigravity-context-dock](https://github.com/gjellerup1857/antigravity-context-dock) |
 
 ---
 
