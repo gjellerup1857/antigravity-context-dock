@@ -5,11 +5,11 @@
 <h1 align="center">Context Dock</h1>
 
 <p align="center">
-  <strong>Real-time Conversation Health Monitor, Color-Coded Turn Minimap, 0-Token Chat Alerts &amp; One-Click Smart Handoff for Google Antigravity</strong>
+  <strong>Catch Antigravity Context Rot before your agent starts forgetting constraints — and migrate bloated 400k-token chats into a clean ~700-token session in one click (saving 99% context overhead).</strong>
 </p>
 
 <p align="center">
-  <em>專為 Google Antigravity 打造的即時對話健康儀表板：彩色輪次熱力條、0 Token 對話流提醒、膨脹元凶診斷、局部變暗新手導覽與一鍵 Smart Handoff 開新對話</em>
+  <em>在 Antigravity 開始遺忘規格、重複犯錯前即時預警：以 0 模型 Token 成本監控五維對話健康度，並透過一鍵 Smart Handoff 將 400k Token 膨脹長對話濃縮為 ~700 Token 全新對話（立省 99% 上下文負擔）。</em>
 </p>
 
 <p align="center">
@@ -22,17 +22,37 @@
 
 ---
 
-## Why Context Dock?
+## Before vs. After Context Dock
 
-Long coding conversations in AI IDEs quietly suffer from **Context Rot**: as token count rises, tool outputs pile up, and auto-compaction triggers repeatedly, the model loses early decisions, repeats fixed bugs, and slows down — yet users rarely notice *when* to compact or open a fresh chat.
+| Workflow | Before (Flying Blind in Long Chats) | After (With Context Dock) |
+| :--- | :--- | :--- |
+| **Spotting Context Rot** | Replies quietly degrade, early constraints get forgotten, and fixed bugs reappear without warning. | Real-time **5-dimension Health Score (0–100)** + customizable **Turn Minimap** + **0-token chat status alerts** notify you the moment context drifts or compacts. |
+| **Post-Compaction Blind Spot** | Seeing token count drop after auto-compaction tricks you into thinking a heavily summarized chat is still fresh. | Tracks cumulative compaction distortion (`CHECKPOINT`), turn dilution, and error noise alongside waterline tokens, marking exact blue compaction boundaries on the timeline. |
+| **Pinpointing Token Spikes** | No visibility into which `run_command` log dump or giant `read_file` bloated the conversation. | **Top Context Bloat Culprits** ranks the exact turns, tools, and file/command targets responsible for the biggest token jumps. |
+| **Starting a Fresh Session** | Spending 5–10 minutes manually summarizing decisions, modified files, and git changes into a new chat. | Run `/handoff` (or click **Smart Handoff**) to auto-distill goals, directives, touched files, and read-only `git status/diff --stat` into ~700 tokens and launch a fresh chat via `target:new` in one click. |
 
-**Context Dock** turns your live local `transcript.jsonl` telemetry into an intuitive **green → yellow → orange → red** health monitor across **both the chat stream and the right side panel** out of the box:
+---
 
-- **Color-Coded Turn Minimap (Horizontal & Vertical):** Every conversation turn is painted by real attention health (`🟢 Healthy` → `🟡 Drifting` → `🟠 Fatigued` → `🔴 Context Rot`) with glowing blue vertical dividers (`┃`) marking exact auto-compaction boundaries. Click any block to inspect that turn's token spike and tool calls.
-- **0-Token Chat Health Bars (Official Hook Protocol):** Uses Antigravity's official `PostInvocation` hook with `systemMessage: ""` and `metadata.user_markdown` to display compact inline color strips to you without spending a single LLM token — protected by strict anti-spam state tracking.
-- **Dual-Surface by Default + 3-Step Spotlight Onboarding:** Installs with **Both** (0-token chat health bar + right side panel) enabled. On first open, a dimmed spotlight coachmark walks you through the health gauge, Smart Handoff, and `⚙ Settings` (accessible from the panel or left sidebar **Plugins → Context Dock**), where you can switch between **Both / Chat Only / Sidebar Only** and tune alert triggers anytime.
+## Compatibility & Supported Terminals
+
+| Host / Platform | Support | Available Capabilities |
+| :--- | :---: | :--- |
+| **Antigravity Desktop App (2.0+)** | ✅ Full | Bounded `404px` Micro Inline Cards (`/context`, `/handoff`), Side Panel (`aux_pane`), Left Sidebar (`global` multi-session dashboard), Spotlight Onboarding, 0-token `PostInvocation` chat bars & 1-click `target:new` Smart Handoff |
+| **Antigravity IDE** | ✅ Full | Inline Chat Cards (`/context`, `/handoff`), Side Panel (`aux_pane`), 0-token `PostInvocation` alerts & Smart Handoff |
+| **Antigravity CLI (`agy`)** | ✅ Supported | Reads `~/.gemini/antigravity-cli/brain/` transcripts, runs `SessionStart` & `PostInvocation` 0-token health hooks, `/context` & `/handoff` skills, and passes `agy plugin validate` (interactive UI panels require Desktop/IDE) |
+| **Operating Systems** | ✅ Cross-Platform | **macOS**, **Windows**, and **Linux** (requires **Node.js ≥ 18.0.0**, zero external runtime dependencies) |
+
+---
+
+## Key Capabilities
+
+**Context Dock** turns your live local `transcript.jsonl` telemetry into an editorial `14px+`, zero-emoji health monitor across **both the chat stream and the right side panel** out of the box:
+
+- **Color-Coded Turn Minimap (Horizontal & Vertical):** Every conversation turn is painted by real attention health (Healthy → Drifting → Fatigued → Context Rot) with blue dividers marking exact auto-compaction boundaries. Click any block to inspect that turn's token spike and tool calls.
+- **0-Token Chat Health Bars (Official Hook Protocol):** Uses Antigravity's official `PostInvocation` hook with `systemMessage: ""` and `metadata.user_markdown` to display compact geometric strips (`[▱▰|▰]`) without spending a single LLM token — protected by strict anti-spam state tracking.
+- **Dual-Surface by Default + 3-Step Spotlight Onboarding:** Installs with **Both** (0-token chat health bar + right side panel) enabled. On first open, a dimmed spotlight coachmark walks you through the health gauge, Smart Handoff, and **Settings** (accessible from the panel or left sidebar **Plugins → Context Dock**), where you can switch between **Both / Chat Only / Sidebar Only** and tune alert triggers anytime.
 - **Top Context Bloat Culprits:** Pinpoints the exact `run_command`, `read_file`, or tool calls that caused the largest single-step token jumps.
-- **One-Click Smart Handoff (`/handoff`):** Distills your primary goal, recent directives, touched files, and a live read-only `git status` / `git diff --stat` snapshot into a clean ~700-token handoff prompt — and launches a fresh `🟢` conversation in one click via native `target: "new"` dispatch (with automatic clipboard fallback in full-page sidebar view).
+- **One-Click Smart Handoff (`/handoff`):** Distills your primary goal, recent directives, touched files, and a live read-only `git status` / `git diff --stat` snapshot into a clean ~700-token handoff prompt — and launches a fresh conversation in one click via native `target: "new"` dispatch (with automatic clipboard fallback in full-page sidebar view).
 - **Customizable Progress Bar Shape & Any `#RRGGBB` Colors:** Rounded rectangles + **Soft Pastel** palette by default (switchable between **Rounded Rect**, **Capsule Pill**, **Sharp Square**, and **Circle Dot**), 4 curated palettes (Soft Pastel, Classic, Ocean Coral, Colorblind Safe), and 5 independent color pickers + hex inputs with instant live preview synced across the dashboard, inline cards, and 0-token chat alerts.
 - **100% Local & Zero Runtime Dependencies:** Self-contained esbuild bundles (`dist/server.mjs`, `dist/panel.html`, `dist/inline.html`, `scripts/*.mjs`). No external servers, no telemetry, no `node_modules` required after install.
 
@@ -80,9 +100,9 @@ Choose **Both (Default)**, **Chat Only**, or **Sidebar Only**, pick your **Progr
 | :--- | :--- | :--- |
 | **`/context`** | Inline Chat Card | Renders an interactive health gauge, Turn Minimap, and top 3 token culprits directly inside the conversation stream. |
 | **`/handoff`** | Inline Chat Card | Opens the Smart Handoff composer with live `git status` snapshot, token-savings estimate, and 1-click fresh chat launcher. |
-| **`/context-dock`** | Right Side Panel (`aux_pane`) | Opens the full 3-tab dashboard (**Health**, **All Chats**, **⚙ Settings**) with spotlight onboarding. |
-| **Left Sidebar → `Plugins → Context Dock`** | Full-Page View (`global`) | Browse health across all local conversations and adjust global display surfaces, alert triggers, and thresholds. |
-| **Automatic 0-Token Chat Bar** | `PostInvocation` Hook | Quietly appends a compact color-coded bar (`🟢🟢🟡🟠┃🔴`) via `metadata.user_markdown` (`systemMessage: ""`) only when your chosen trigger fires. |
+| **`/context-dock`** | Right Side Panel (`aux_pane`) | Opens the full 3-tab dashboard (**Health**, **Sessions**, **Settings**) with spotlight onboarding. |
+| **Left Sidebar → `Plugins → Context Dock`** | Full-Page View (`global`) | Browse health across all local conversations and adjust global display surfaces, alert triggers, palette, and thresholds. |
+| **Automatic 0-Token Chat Bar** | `PostInvocation` Hook | Quietly appends a compact zero-emoji geometric strip (`[▱▰|▰]`) via `metadata.user_markdown` (`systemMessage: ""`) only when your chosen trigger fires. |
 
 ---
 
