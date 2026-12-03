@@ -37,9 +37,11 @@ export const ICONS = Object.freeze({
   globe: svgWrap('<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>', 15),
   arrowLeft: svgWrap('<line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>', 14),
   chevronLeft: svgWrap('<polyline points="15 18 9 12 15 6"/>', 16),
+  chevronRight: svgWrap('<polyline points="9 18 15 12 9 6"/>', 16),
   chevronDown: svgWrap('<polyline points="6 9 12 15 18 9"/>', 14),
   chevronUp: svgWrap('<polyline points="18 15 12 9 6 15"/>', 14),
   folder: svgWrap('<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>', 14),
+  openFile: svgWrap('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 12 15 15"/>', 14),
   target: svgWrap('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/>', 14),
   pin: svgWrap('<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>', 13),
 });
@@ -96,9 +98,31 @@ export const I18N = {
     turnTools: "工具",
     turnErrors: "錯誤",
     turnCompacted: "含自動壓縮",
+    turnPrevLabel: "上一輪",
+    turnNextLabel: "下一輪",
+    turnWaterlineFlow: "水位變化",
+    turnAssistantLabel: "AI 回覆摘要",
+    turnToolsLabel: "本輪呼叫工具",
+    turnFilesLabel: "本輪修改檔案",
+    turnErrorsLabel: "本輪錯誤紀錄",
+    turnExpandDetails: "展開本輪明細",
+    turnCollapseDetails: "收合本輪明細",
+    turnExpandPrompt: "展開完整提問",
+    turnCollapsePrompt: "收合提問",
     noTurnsYet: "尚無對話輪次紀錄，送出提問後將即時顯示健康熱力條。",
     culpritsTitle: "Top 上下文膨脹元凶",
+    culpritsHint: "點選任一項目展開完整路徑、水位變化並跳至對應輪次",
     culpritsEmpty: "目前尚未偵測到單步增幅超過 4k Token 的步驟。",
+    culpritDeltaFlow: "單步變化",
+    culpritShare: "佔該時點水位 {pct}%",
+    culpritBatchTools: "同批次工具",
+    culpritFromTurn: "所屬輪次提問",
+    culpritTargetLabel: "完整目標內容",
+    btnJumpTurn: "跳至第 {n} 輪",
+    btnOpenFile: "開啟檔案",
+    btnCopyPath: "複製內容",
+    toastOpenedFile: "已在側邊欄開啟檔案",
+    toastOpenFileFallback: "此視圖無法直開檔案，已複製完整路徑",
     btnHandoff: "Smart Handoff 開新對話",
     btnHandoffShort: "Smart Handoff",
     btnCopyCompact: "複製 /compact",
@@ -249,9 +273,31 @@ export const I18N = {
     turnTools: "Tools",
     turnErrors: "Errors",
     turnCompacted: "Compacted",
+    turnPrevLabel: "Previous turn",
+    turnNextLabel: "Next turn",
+    turnWaterlineFlow: "Context Flow",
+    turnAssistantLabel: "Assistant Summary",
+    turnToolsLabel: "Tools Called",
+    turnFilesLabel: "Files Modified",
+    turnErrorsLabel: "Errors Recorded",
+    turnExpandDetails: "Inspect turn details",
+    turnCollapseDetails: "Hide turn details",
+    turnExpandPrompt: "Show full prompt",
+    turnCollapsePrompt: "Collapse prompt",
     noTurnsYet: "No turns recorded yet. Segments appear as soon as you send prompts.",
     culpritsTitle: "Top Context Bloat Culprits",
+    culpritsHint: "Select any item to inspect full target, context jump, or jump to that turn",
     culpritsEmpty: "No single-step spikes above 4k tokens detected.",
+    culpritDeltaFlow: "Context Jump",
+    culpritShare: "{pct}% of context at step",
+    culpritBatchTools: "Tools in Step",
+    culpritFromTurn: "Originating Prompt",
+    culpritTargetLabel: "Full Target",
+    btnJumpTurn: "Jump to Turn #{n}",
+    btnOpenFile: "Open File",
+    btnCopyPath: "Copy",
+    toastOpenedFile: "Opened file in side pane",
+    toastOpenFileFallback: "Cannot open file in this view — full path copied",
     btnHandoff: "Smart Handoff (New Chat)",
     btnHandoffShort: "Smart Handoff",
     btnCopyCompact: "Copy /compact",
@@ -542,7 +588,64 @@ export function renderHealthHero(analysis, t) {
   `;
 }
 
-export function renderTurnMinimap({ analysis, selectedTurnIndex, orientation, t }) {
+function fmtShortTime(iso) {
+  if (!iso) return "";
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mi = String(d.getMinutes()).padStart(2, "0");
+    return `${mm}/${dd} ${hh}:${mi}`;
+  } catch {
+    return "";
+  }
+}
+
+function fmtDurationSec(startIso, endIso) {
+  if (!startIso || !endIso) return "";
+  try {
+    const ms = new Date(endIso).getTime() - new Date(startIso).getTime();
+    if (!Number.isFinite(ms) || ms < 1000) return "";
+    const sec = Math.round(ms / 1000);
+    if (sec < 60) return `${sec}s`;
+    const min = Math.floor(sec / 60);
+    const rem = sec % 60;
+    return rem > 0 ? `${min}m ${rem}s` : `${min}m`;
+  } catch {
+    return "";
+  }
+}
+
+function summarizeBatchTools(tools = []) {
+  if (!Array.isArray(tools) || tools.length <= 1) return "";
+  const counts = new Map();
+  for (const name of tools) {
+    if (!name || name === "update_focus" || name === "update_steps") continue;
+    counts.set(name, (counts.get(name) || 0) + 1);
+  }
+  const parts = [];
+  for (const [k, v] of counts.entries()) {
+    parts.push(v > 1 ? `${k} x${v}` : k);
+  }
+  return parts.join(" · ");
+}
+
+function baseFileName(filePath = "") {
+  const norm = String(filePath || "").replace(/\\/g, "/");
+  const idx = norm.lastIndexOf("/");
+  return idx >= 0 ? norm.slice(idx + 1) : norm;
+}
+
+export function renderTurnMinimap({
+  analysis,
+  selectedTurnIndex,
+  orientation,
+  turnDetailsExpanded = false,
+  turnPromptExpanded = false,
+  t,
+}) {
   const turns = Array.isArray(analysis?.turns) ? analysis.turns : [];
   const orient = orientation === "vertical" ? "vertical" : "horizontal";
 
@@ -579,14 +682,133 @@ export function renderTurnMinimap({ analysis, selectedTurnIndex, orientation, t 
   const metaDatum = (k, v, extraClass = "") =>
     `<span class="turn-datum ${extraClass}"><span class="turn-datum-k">${escapeHtml(k)}</span><strong class="turn-datum-v">${escapeHtml(v)}</strong></span>`;
 
-  const inspectorHtml = activeTurn
-    ? `
-      <div class="turn-inspector">
+  let inspectorHtml = "";
+  if (activeTurn) {
+    const canPrev = activeIdx > 0;
+    const canNext = activeIdx < turns.length - 1;
+    const timeStr = fmtShortTime(activeTurn.timestamp);
+    const durStr = fmtDurationSec(activeTurn.timestamp, activeTurn.endTimestamp);
+    const fullPrompt = activeTurn.fullPrompt || activeTurn.preview || "";
+    const hasLongPrompt = fullPrompt.length > (activeTurn.preview || "").length + 4;
+    const shownPrompt = turnPromptExpanded ? fullPrompt : activeTurn.preview || fullPrompt;
+    const toolsDetail = Array.isArray(activeTurn.toolsDetail) ? activeTurn.toolsDetail : [];
+    const filesTouched = Array.isArray(activeTurn.filesTouched) ? activeTurn.filesTouched : [];
+    const errorsDetail = Array.isArray(activeTurn.errorsDetail) ? activeTurn.errorsDetail : [];
+    const hasDetails =
+      toolsDetail.length > 0 || filesTouched.length > 0 || errorsDetail.length > 0;
+
+    const detailsDrawerHtml =
+      hasDetails && turnDetailsExpanded
+        ? `
+        <div class="turn-details-drawer">
+          ${
+            toolsDetail.length > 0
+              ? `
+              <div class="detail-section">
+                <div class="detail-section-label">${escapeHtml(t("turnToolsLabel"))} (${activeTurn.toolCallsCount || toolsDetail.length})</div>
+                <div class="detail-tool-list">
+                  ${toolsDetail
+                    .map(
+                      (td) => `
+                    <div class="detail-tool-row">
+                      <div class="detail-tool-head">
+                        <span class="detail-tool-name">${escapeHtml(td.name)}</span>
+                        <div class="detail-tool-right">
+                          ${td.deltaTokens >= 4000 ? `<span class="detail-delta-tag">+${fmtTok(td.deltaTokens)}</span>` : ""}
+                          ${
+                            td.filePath
+                              ? `<button type="button" class="mini-icon-btn" data-action="open-file" data-path="${escapeHtml(td.filePath)}" title="${escapeHtml(t("btnOpenFile"))}">${ICONS.openFile}</button>`
+                              : ""
+                          }
+                          ${
+                            td.fullTarget
+                              ? `<button type="button" class="mini-icon-btn" data-action="copy-text" data-text="${escapeHtml(td.fullTarget)}" title="${escapeHtml(t("btnCopyPath"))}">${ICONS.copy}</button>`
+                              : ""
+                          }
+                        </div>
+                      </div>
+                      ${td.fullTarget ? `<div class="detail-tool-target">${escapeHtml(td.fullTarget)}</div>` : ""}
+                    </div>
+                  `
+                    )
+                    .join("")}
+                </div>
+              </div>
+            `
+              : ""
+          }
+          ${
+            filesTouched.length > 0
+              ? `
+              <div class="detail-section">
+                <div class="detail-section-label">${escapeHtml(t("turnFilesLabel"))} (${filesTouched.length})</div>
+                <div class="detail-file-chips">
+                  ${filesTouched
+                    .map(
+                      (fp) => `
+                    <button type="button" class="detail-file-chip" data-action="open-file" data-path="${escapeHtml(fp)}" title="${escapeHtml(fp)}">
+                      ${ICONS.openFile}
+                      <span>${escapeHtml(baseFileName(fp))}</span>
+                    </button>
+                  `
+                    )
+                    .join("")}
+                </div>
+              </div>
+            `
+              : ""
+          }
+          ${
+            errorsDetail.length > 0
+              ? `
+              <div class="detail-section">
+                <div class="detail-section-label is-error">${escapeHtml(t("turnErrorsLabel"))} (${activeTurn.errorCount})</div>
+                <div class="detail-error-list">
+                  ${errorsDetail.map((er) => `<div class="detail-error-item">${escapeHtml(er)}</div>`).join("")}
+                </div>
+              </div>
+            `
+              : ""
+          }
+        </div>
+      `
+        : "";
+
+    inspectorHtml = `
+      <div class="turn-inspector" id="cd-turn-inspector">
         <div class="turn-inspector-top">
-          <span>${escapeHtml(t("turnLabel", { n: activeTurn.turnIndex }))} <span class="turn-score-sep">·</span> <span class="turn-score-num">${activeTurn.scoreAtTurn ?? "--"}/100</span></span>
+          <div class="turn-nav-group">
+            <button type="button" class="turn-nav-btn" data-action="select-turn" data-idx="${activeIdx - 1}" ${canPrev ? "" : "disabled"} title="${escapeHtml(t("turnPrevLabel"))}" aria-label="${escapeHtml(t("turnPrevLabel"))}">${ICONS.chevronLeft}</button>
+            <button type="button" class="turn-nav-btn" data-action="select-turn" data-idx="${activeIdx + 1}" ${canNext ? "" : "disabled"} title="${escapeHtml(t("turnNextLabel"))}" aria-label="${escapeHtml(t("turnNextLabel"))}">${ICONS.chevronRight}</button>
+            <span class="turn-heading-text">${escapeHtml(t("turnLabel", { n: activeTurn.turnIndex }))} <span class="turn-score-sep">·</span> <span class="turn-score-num">${activeTurn.scoreAtTurn ?? "--"}/100</span></span>
+          </div>
           <span class="band-badge band-${escapeHtml(activeTurn.band || "healthy")}">${escapeHtml(bandLabel(activeTurn.band || "healthy", t))}</span>
         </div>
-        <div class="turn-preview">${escapeHtml(activeTurn.preview || "")}</div>
+
+        ${
+          timeStr || durStr
+            ? `<div class="turn-time-row">${timeStr ? `<span>${escapeHtml(timeStr)}</span>` : ""}${durStr ? `<span class="turn-score-sep">·</span><span>${escapeHtml(durStr)}</span>` : ""}<span class="turn-score-sep">·</span><span class="turn-flow-num">${fmtTok(activeTurn.startTokens)} → ${fmtTok(activeTurn.endTokens)}</span></div>`
+            : ""
+        }
+
+        <div class="turn-preview">${escapeHtml(shownPrompt)}</div>
+        ${
+          hasLongPrompt
+            ? `<button type="button" class="inline-expand-link" data-action="toggle-turn-prompt"><span>${escapeHtml(turnPromptExpanded ? t("turnCollapsePrompt") : t("turnExpandPrompt"))}</span>${turnPromptExpanded ? ICONS.chevronUp : ICONS.chevronDown}</button>`
+            : ""
+        }
+
+        ${
+          activeTurn.assistantSummary
+            ? `
+            <div class="turn-assistant-box">
+              <div class="turn-assistant-label">${escapeHtml(t("turnAssistantLabel"))}</div>
+              <div class="turn-assistant-text">${escapeHtml(activeTurn.assistantSummary)}</div>
+            </div>
+          `
+            : ""
+        }
+
         <div class="turn-meta-row">
           ${metaDatum(t("turnTotal"), fmtTok(activeTurn.endTokens))}
           ${metaDatum(t("turnDelta"), `+${fmtTok(activeTurn.deltaTokens)}`)}
@@ -595,9 +817,21 @@ export function renderTurnMinimap({ analysis, selectedTurnIndex, orientation, t 
           ${activeTurn.topTool ? metaDatum("Top", activeTurn.topTool) : ""}
           ${activeTurn.hadCompactionBefore || activeTurn.hadCompactionDuring ? `<span class="turn-datum is-compacted"><strong>${escapeHtml(t("turnCompacted"))}</strong></span>` : ""}
         </div>
+
+        ${
+          hasDetails
+            ? `
+            <button type="button" class="turn-details-toggle" data-action="toggle-turn-details">
+              <span>${escapeHtml(turnDetailsExpanded ? t("turnCollapseDetails") : t("turnExpandDetails"))}</span>
+              ${turnDetailsExpanded ? ICONS.chevronUp : ICONS.chevronDown}
+            </button>
+          `
+            : ""
+        }
+        ${detailsDrawerHtml}
       </div>
-    `
-    : "";
+    `;
+  }
 
   if (orient === "vertical") {
     const railItems = turns
@@ -621,7 +855,7 @@ export function renderTurnMinimap({ analysis, selectedTurnIndex, orientation, t 
   return `${headerHtml}<div class="minimap-horiz">${horizItems}</div>${inspectorHtml}`;
 }
 
-export function renderCulpritsList(analysis, t, maxItems = 5) {
+export function renderCulpritsList(analysis, t, maxItems = 5, expandedCulpritIndex = -1) {
   const list = Array.isArray(analysis?.topCulprits)
     ? analysis.topCulprits.slice(0, maxItems)
     : [];
@@ -631,20 +865,123 @@ export function renderCulpritsList(analysis, t, maxItems = 5) {
   return `
     <div class="culprit-list">
       ${list
-        .map(
-          (c) => `
-          <div class="culprit-row">
-            <div class="culprit-main">
-              <div class="culprit-tool">Turn #${c.turnIndex} · ${escapeHtml(c.toolName || "step")}</div>
-              ${c.targetHint ? `<div class="culprit-hint" title="${escapeHtml(c.targetHint)}">${escapeHtml(c.targetHint)}</div>` : ""}
-            </div>
-            <span class="culprit-delta">+${fmtTok(c.deltaTokens)}</span>
+        .map((c, idx) => {
+          const isOpen = idx === expandedCulpritIndex;
+          const beforeTok = Number.isFinite(c.beforeTokens)
+            ? c.beforeTokens
+            : Math.max(0, (c.afterTokens || 0) - (c.deltaTokens || 0));
+          const pctAtStep =
+            c.afterTokens > 0 ? Math.max(1, Math.round((c.deltaTokens / c.afterTokens) * 100)) : 0;
+          const batchSummary = summarizeBatchTools(c.allTools);
+          const timeStr = fmtShortTime(c.timestamp);
+          const fullText = c.targetFull || c.targetHint || "";
+          const showTurnContext =
+            c.turnPreview && c.turnPreview !== fullText && c.turnPreview !== c.targetHint;
+
+          return `
+          <div class="culprit-item ${isOpen ? "expanded" : ""}">
+            <button type="button" class="culprit-row" data-action="toggle-culprit" data-idx="${idx}" aria-expanded="${isOpen ? "true" : "false"}">
+              <div class="culprit-main">
+                <div class="culprit-tool">Turn #${c.turnIndex} · ${escapeHtml(c.toolName || "step")}</div>
+                ${c.targetHint ? `<div class="culprit-hint" title="${escapeHtml(fullText)}">${escapeHtml(c.targetHint)}</div>` : ""}
+              </div>
+              <div class="culprit-right">
+                <span class="culprit-delta">+${fmtTok(c.deltaTokens)}</span>
+                <span class="culprit-chevron" aria-hidden="true">${isOpen ? ICONS.chevronUp : ICONS.chevronDown}</span>
+              </div>
+            </button>
+            ${
+              isOpen
+                ? `
+                <div class="culprit-drawer">
+                  <div class="culprit-stats-row">
+                    <span class="turn-datum">
+                      <span class="turn-datum-k">${escapeHtml(t("culpritDeltaFlow"))}</span>
+                      <strong class="turn-datum-v">${fmtTok(beforeTok)} → ${fmtTok(c.afterTokens)}</strong>
+                    </span>
+                    ${pctAtStep > 0 ? `<span class="culprit-share-pill">${escapeHtml(t("culpritShare", { pct: pctAtStep }))}</span>` : ""}
+                    ${timeStr ? `<span class="culprit-time-meta">${escapeHtml(timeStr)}</span>` : ""}
+                  </div>
+                  ${
+                    batchSummary
+                      ? `<div class="culprit-kv"><span class="culprit-k">${escapeHtml(t("culpritBatchTools"))}:</span> <span class="culprit-v-mono">${escapeHtml(batchSummary)}</span></div>`
+                      : ""
+                  }
+                  ${
+                    fullText
+                      ? `
+                      <div class="culprit-target-box">
+                        <div class="culprit-k">${escapeHtml(t("culpritTargetLabel"))}</div>
+                        <div class="culprit-target-full">${escapeHtml(fullText)}</div>
+                      </div>
+                    `
+                      : ""
+                  }
+                  ${
+                    showTurnContext
+                      ? `<div class="culprit-kv"><span class="culprit-k">${escapeHtml(t("culpritFromTurn"))}:</span> <span class="culprit-v">${escapeHtml(c.turnPreview)}</span></div>`
+                      : ""
+                  }
+                  <div class="culprit-actions">
+                    <button type="button" class="btn btn-sm" data-action="jump-turn" data-turn-index="${c.turnIndex}">
+                      ${ICONS.target}
+                      <span>${escapeHtml(t("btnJumpTurn", { n: c.turnIndex }))}</span>
+                    </button>
+                    ${
+                      c.filePath
+                        ? `<button type="button" class="btn btn-sm" data-action="open-file" data-path="${escapeHtml(c.filePath)}">
+                            ${ICONS.openFile}
+                            <span>${escapeHtml(t("btnOpenFile"))}</span>
+                          </button>`
+                        : ""
+                    }
+                    ${
+                      fullText
+                        ? `<button type="button" class="btn btn-sm" data-action="copy-text" data-text="${escapeHtml(fullText)}">
+                            ${ICONS.copy}
+                            <span>${escapeHtml(t("btnCopyPath"))}</span>
+                          </button>`
+                        : ""
+                    }
+                  </div>
+                </div>
+              `
+                : ""
+            }
           </div>
-        `
-        )
+        `;
+        })
         .join("")}
     </div>
   `;
+}
+
+export async function openFileInHost(app, filePath, showToast, t) {
+  const cleaned = String(filePath || "").trim();
+  if (!cleaned) return;
+  try {
+    if (app && typeof app.request === "function") {
+      const norm = cleaned.replace(/\\/g, "/");
+      const uri = norm.startsWith("/")
+        ? `file://${encodeURI(norm)}`
+        : `file:///${encodeURI(norm)}`;
+      const res = await app.request(
+        {
+          method: "com.google.antigravity/toggle-aux-pane",
+          params: { tabType: "fileView", uri },
+        },
+        { parse: (v) => v }
+      );
+      if (!res?.isError) {
+        showToast(t("toastOpenedFile"));
+        return;
+      }
+    }
+  } catch {
+    // Graceful fallback to clipboard below
+  }
+  await copyToClipboard(cleaned);
+  showToast(t("toastOpenFileFallback"));
 }
 
 export async function copyToClipboard(text) {

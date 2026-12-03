@@ -762,24 +762,79 @@ export function computeHealthScore({
   };
 }
 
-function summarizeToolCallHint(tc) {
-  if (!tc || typeof tc !== "object") return "";
+function compactPathForHint(str = "", maxLen = 72) {
+  if (!str) return "";
+  const isAbsPath = (str.startsWith("/") || /^[A-Za-z]:[\\/]/.test(str)) && !/\s/.test(str);
+  if (isAbsPath && str.length > maxLen) {
+    const norm = str.replace(/\\/g, "/");
+    const parts = norm.split("/").filter(Boolean);
+    if (parts.length >= 3) {
+      const tail = parts.slice(-3).join("/");
+      const short = `.../${tail}`;
+      if (short.length <= maxLen) return short;
+      const tail2 = parts.slice(-2).join("/");
+      const short2 = `.../${tail2}`;
+      if (short2.length <= maxLen) return short2;
+    }
+    return "..." + str.slice(-(maxLen - 3));
+  }
+  return str.length > maxLen ? str.slice(0, maxLen - 3) + "..." : str;
+}
+
+function extractToolCallMeta(tc) {
+  if (!tc || typeof tc !== "object") {
+    return { name: "", hint: "", fullTarget: "", filePath: "" };
+  }
+  const name = String(tc.name || "").trim();
   const args = tc.args && typeof tc.args === "object" ? tc.args : {};
+  const rawFileCandidate =
+    args.Path || args.path || args.AbsolutePath || args.FilePath || args.filePath || "";
   const candidate =
-    args.Path ||
-    args.path ||
-    args.AbsolutePath ||
+    rawFileCandidate ||
     args.CommandLine ||
     args.command ||
     args.query ||
+    args.Query ||
     args.SearchPath ||
+    args.DirectoryPath ||
     args.Url ||
+    args.url ||
+    args.uri ||
+    args.Uri ||
     args.ToolName ||
     args.Role ||
+    args.Message ||
+    args.message ||
+    args.Text ||
+    args.text ||
+    args.body ||
+    args.brief ||
+    args.Prompt ||
+    args.prompt ||
+    args.title ||
+    args.Recipient ||
+    (args.action ? `${args.action}${args.name ? ` ${args.name}` : ""}` : "") ||
+    args.name ||
     "";
-  if (!candidate) return "";
-  const str = String(candidate).replace(/^"|"$/g, "").replace(/\s+/g, " ").trim();
-  return str.length > 72 ? str.slice(0, 69) + "..." : str;
+
+  const fullStr = candidate
+    ? String(candidate).replace(/^["']|["']$/g, "").replace(/\s+/g, " ").trim()
+    : "";
+  const fullTarget = fullStr.length > 260 ? fullStr.slice(0, 257) + "..." : fullStr;
+  const hint = compactPathForHint(fullStr, 72);
+
+  let filePath = "";
+  if (rawFileCandidate && typeof rawFileCandidate === "string") {
+    const cleaned = rawFileCandidate.replace(/^["']|["']$/g, "").trim();
+    if (cleaned && path.isAbsolute(cleaned)) {
+      filePath = cleaned;
+    }
+  }
+  return { name, hint, fullTarget, filePath };
+}
+
+function summarizeToolCallHint(tc) {
+  return extractToolCallMeta(tc).hint;
 }
 
 export function deriveCurrentFocus({
@@ -959,7 +1014,9 @@ export function analyzeTranscript(transcriptPath, conversationId = "", settingsI
   let lastInputTokens = 0;
   let lastCacheReadTokens = 0;
   let prevPlannerCtxTokens = 0;
+  let prevStepIndex = -1;
   let prevToolCalls = [];
+  let prevTurnToolEntries = [];
   let model = "";
   let lastUpdatedAt = stat ? stat.mtime.toISOString() : null;
   let justCompacted = false;
@@ -981,6 +1038,14 @@ export function analyzeTranscript(transcriptPath, conversationId = "", settingsI
     const stepIndex = Number.isFinite(rec.step_index) ? rec.step_index : i;
     if (rec.created_at) lastUpdatedAt = rec.created_at;
 
+    // Detect trajectory rewind/branching (user edited/resent earlier turn) to avoid false delta spikes
+    if (prevStepIndex >= 0 && stepIndex < prevStepIndex) {
+      prevPlannerCtxTokens = 0;
+      prevToolCalls = [];
+      prevTurnToolEntries = [];
+    }
+    prevStepIndex = stepIndex;
+
     // Detect compaction checkpoint
     const isCompaction =
       type === "CHECKPOINT" ||
@@ -1001,6 +1066,8 @@ export function analyzeTranscript(transcriptPath, conversationId = "", settingsI
         pendingCompactionBeforeNextTurn = true;
       }
       prevPlannerCtxTokens = 0;
+      prevToolCalls = [];
+      prevTurnToolEntries = [];
       continue;
     }
 
@@ -1009,6 +1076,11 @@ export function analyzeTranscript(transcriptPath, conversationId = "", settingsI
       const preview = cleaned
         ? cleaned.length > 96
           ? cleaned.slice(0, 93) + "..."
+          : cleaned
+        : "(attachment / action)";
+      const fullPrompt = cleaned
+        ? cleaned.length > 500
+          ? cleaned.slice(0, 497) + "..."
           : cleaned
         : "(attachment / action)";
       if (cleaned) {
@@ -1024,7 +1096,10 @@ export function analyzeTranscript(transcriptPath, conversationId = "", settingsI
         turnIndex: turns.length + 1,
         stepIndex,
         timestamp: rec.created_at || null,
+        endTimestamp: rec.created_at || null,
         preview,
+        fullPrompt,
+        assistantSummary: "",
         startTokens: latestCtxTokens,
         endTokens: latestCtxTokens,
         deltaTokens: 0,
@@ -1036,6 +1111,9 @@ export function analyzeTranscript(transcriptPath, conversationId = "", settingsI
         topTool: "",
         topToolHint: "",
         maxStepDelta: 0,
+        toolsDetail: [],
+        filesTouched: [],
+        errorsDetail: [],
         band: "healthy",
         scoreAtTurn: 100,
       };
@@ -1047,6 +1125,7 @@ export function analyzeTranscript(transcriptPath, conversationId = "", settingsI
     if (type === "PLANNER_RESPONSE") {
       plannerSteps += 1;
       if (rec.model) model = rec.model;
+      if (currentTurn && rec.created_at) currentTurn.endTimestamp = rec.created_at;
 
       const inp = Number(rec.input_tokens) || 0;
       const cache = Number(rec.cache_read_tokens) || 0;
@@ -1059,6 +1138,7 @@ export function analyzeTranscript(transcriptPath, conversationId = "", settingsI
         if (summary) {
           lastAssistantSummary = summary;
           lastAssistantContentStepIndex = stepIndex;
+          if (currentTurn) currentTurn.assistantSummary = summary;
         }
       }
 
@@ -1073,17 +1153,44 @@ export function analyzeTranscript(transcriptPath, conversationId = "", settingsI
             callsList.find((c) => c?.name && !LIGHTWEIGHT_META_TOOLS.has(c.name)) ||
             callsList[0] ||
             null;
-          const toolName = leadCall?.name || (currentTurn ? "user_prompt" : "context_load");
-          const targetHint = leadCall
-            ? summarizeToolCallHint(leadCall)
+          const leadMeta = leadCall ? extractToolCallMeta(leadCall) : null;
+          const toolName = leadMeta?.name || (currentTurn ? "user_prompt" : "context_load");
+          const targetHint = leadMeta
+            ? leadMeta.hint
             : currentTurn?.preview || "";
+          const targetFull = leadMeta
+            ? leadMeta.fullTarget
+            : currentTurn?.fullPrompt || currentTurn?.preview || "";
+          const filePath = leadMeta?.filePath || "";
+          const allTools = callsList
+            .map((c) => c?.name)
+            .filter(Boolean)
+            .slice(0, 5);
+          const beforeTokens = Math.max(0, ctx - delta);
+
+          // Attribute step delta back onto the matching tool entry in the current turn
+          if (leadCall && prevTurnToolEntries.length > 0) {
+            const matchEntry =
+              prevTurnToolEntries.find((e) => e.name === toolName && e.hint === targetHint) ||
+              prevTurnToolEntries[0];
+            if (matchEntry && delta > (matchEntry.deltaTokens || 0)) {
+              matchEntry.deltaTokens = delta;
+            }
+          }
+
           culprits.push({
             turnIndex: currentTurn ? currentTurn.turnIndex : 1,
             stepIndex,
             deltaTokens: delta,
+            beforeTokens,
             afterTokens: ctx,
             toolName,
             targetHint,
+            targetFull,
+            filePath,
+            allTools,
+            turnPreview: currentTurn?.preview || "",
+            timestamp: rec.created_at || currentTurn?.timestamp || null,
           });
           if (currentTurn && delta > currentTurn.maxStepDelta) {
             currentTurn.maxStepDelta = delta;
@@ -1109,18 +1216,34 @@ export function analyzeTranscript(transcriptPath, conversationId = "", settingsI
 
       const calls = Array.isArray(rec.tool_calls) ? rec.tool_calls : [];
       prevToolCalls = calls;
+      prevTurnToolEntries = [];
       if (calls.length > 0) {
         toolCallCount += calls.length;
         if (currentTurn) {
           currentTurn.toolCallsCount += calls.length;
           if (!currentTurn.topTool) {
-            currentTurn.topTool = calls[0].name || "";
-            currentTurn.topToolHint = summarizeToolCallHint(calls[0]);
+            const firstMeta = extractToolCallMeta(calls[0]);
+            currentTurn.topTool = firstMeta.name;
+            currentTurn.topToolHint = firstMeta.hint;
           }
         }
+        const LIGHTWEIGHT_META_TOOLS = new Set(["update_focus", "update_steps"]);
         for (const c of calls) {
-          const name = c?.name || "";
+          const meta = extractToolCallMeta(c);
+          const name = meta.name;
           const args = c?.args && typeof c.args === "object" ? c.args : {};
+          if (currentTurn && name && !LIGHTWEIGHT_META_TOOLS.has(name) && currentTurn.toolsDetail.length < 10) {
+            const detailItem = {
+              name,
+              hint: meta.hint,
+              fullTarget: meta.fullTarget,
+              filePath: meta.filePath,
+              stepIndex,
+              deltaTokens: 0,
+            };
+            currentTurn.toolsDetail.push(detailItem);
+            prevTurnToolEntries.push(detailItem);
+          }
           const pathArg =
             args.Path ||
             args.path ||
@@ -1149,6 +1272,13 @@ export function analyzeTranscript(transcriptPath, conversationId = "", settingsI
               if (cleanedPath) {
                 touchedFilesMap.delete(cleanedPath);
                 touchedFilesMap.set(cleanedPath, stepIndex);
+                if (
+                  currentTurn &&
+                  currentTurn.filesTouched.length < 6 &&
+                  !currentTurn.filesTouched.includes(cleanedPath)
+                ) {
+                  currentTurn.filesTouched.push(cleanedPath);
+                }
               }
             }
           }
@@ -1173,7 +1303,22 @@ export function analyzeTranscript(transcriptPath, conversationId = "", settingsI
 
     if (type === "ERROR_MESSAGE" || rec.status === "ERROR" || Boolean(rec.error)) {
       errorCount += 1;
-      if (currentTurn) currentTurn.errorCount += 1;
+      if (currentTurn) {
+        currentTurn.errorCount += 1;
+        if (currentTurn.errorsDetail.length < 3) {
+          const errRaw =
+            (typeof rec.error === "string" && rec.error) ||
+            (typeof rec.content === "string" && rec.content) ||
+            (typeof rec.message === "string" && rec.message) ||
+            "Tool or execution error";
+          const cleanErr = errRaw.replace(/\s+/g, " ").trim();
+          if (cleanErr) {
+            currentTurn.errorsDetail.push(
+              cleanErr.length > 160 ? cleanErr.slice(0, 157) + "..." : cleanErr
+            );
+          }
+        }
+      }
     }
   }
 

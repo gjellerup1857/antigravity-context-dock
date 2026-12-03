@@ -996,3 +996,92 @@ test("16. Panel UX contract: icon-only topbar (16px+), dismissible notice, KPI t
   assert.match(sharedSrc, /tipKpiCache/);
   assert.doesNotMatch(sharedSrc, /primaryProject\} \/ \$\{subModuleName/);
 });
+
+test("17. Interactive drill-down: rich per-turn details, smart culprit attribution & trajectory rewind guard", () => {
+  const tmp = mkTmpDir("cd-drilldown-");
+  const tp = path.join(tmp, "transcript.jsonl");
+  const deepFile = "/Users/demo/workspace/app/frontend/src/components/Calendar/CalendarView.tsx";
+  const longPrompt =
+    "Investigate why the calendar header date stays frozen while scrolling horizontally across weeks and refactor the sticky position calculation safely across mobile and desktop viewports.";
+  writeJsonl(tp, [
+    {
+      step_index: 10,
+      type: "USER_INPUT",
+      created_at: "2026-12-01T01:00:00Z",
+      content: `<USER_REQUEST>${longPrompt}</USER_REQUEST>`,
+    },
+    {
+      step_index: 11,
+      type: "PLANNER_RESPONSE",
+      created_at: "2026-12-01T01:00:05Z",
+      input_tokens: 10000,
+      cache_read_tokens: 90000,
+      tool_calls: [{ name: "read_file", args: { Path: deepFile } }],
+    },
+    {
+      step_index: 12,
+      type: "PLANNER_RESPONSE",
+      created_at: "2026-12-01T01:00:12Z",
+      input_tokens: 12000,
+      cache_read_tokens: 126000,
+      tool_calls: [{ name: "edit_file", args: { Path: deepFile } }],
+      content: "Fixed sticky header offset calculation in CalendarView.tsx and verified scroll sync.",
+    },
+    {
+      step_index: 13,
+      type: "ERROR_MESSAGE",
+      created_at: "2026-12-01T01:00:15Z",
+      error: "TypeScript check failed: missing scrollLeft type",
+    },
+    // Simulate a trajectory rewind/branch (step_index moves backward from 13 to 8, ctx jumps)
+    {
+      step_index: 8,
+      type: "USER_INPUT",
+      created_at: "2026-12-01T01:05:00Z",
+      content: "<USER_REQUEST>好 請開始</USER_REQUEST>",
+    },
+    {
+      step_index: 9,
+      type: "PLANNER_RESPONSE",
+      created_at: "2026-12-01T01:05:03Z",
+      input_tokens: 10000,
+      cache_read_tokens: 490000,
+      content: "Proceeding with the updated plan.",
+    },
+  ]);
+
+  const res = analyzeTranscript(tp, "conv-drill-1", DEFAULT_SETTINGS);
+  assert.equal(res.turns.length, 2);
+
+  // Turn 1 carries full prompt, assistant summary, toolsDetail with attributed delta, filesTouched & errorsDetail
+  const t1 = res.turns[0];
+  assert.equal(t1.fullPrompt, longPrompt);
+  assert.match(t1.assistantSummary, /Fixed sticky header offset calculation/);
+  assert.equal(t1.toolsDetail.length, 2);
+  assert.equal(t1.toolsDetail[0].name, "read_file");
+  assert.equal(t1.toolsDetail[0].filePath, deepFile);
+  assert.equal(t1.toolsDetail[0].deltaTokens, 38000);
+  assert.deepEqual(t1.filesTouched, [deepFile]);
+  assert.equal(t1.errorsDetail.length, 1);
+  assert.match(t1.errorsDetail[0], /missing scrollLeft type/);
+
+  // Rewind turn must NOT create a bogus +362k culprit for "好 請開始"
+  assert.equal(res.topCulprits.length, 1);
+  const c = res.topCulprits[0];
+  assert.equal(c.toolName, "read_file");
+  assert.equal(c.deltaTokens, 38000);
+  assert.equal(c.beforeTokens, 100000);
+  assert.equal(c.afterTokens, 138000);
+  assert.equal(c.filePath, deepFile);
+  assert.equal(c.targetFull, deepFile);
+  assert.match(c.targetHint, /CalendarView\.tsx$/);
+  assert.ok(c.turnPreview.includes("Investigate why the calendar header"));
+
+  // Panel & shared UI wire interactive drill-down actions
+  const panelSrc = fs.readFileSync(path.join(ROOT, "ui", "src", "panel.js"), "utf8");
+  const sharedSrc = fs.readFileSync(path.join(ROOT, "ui", "src", "shared.js"), "utf8");
+  for (const act of ["toggle-turn-details", "toggle-turn-prompt", "toggle-culprit", "jump-turn", "open-file", "copy-text"]) {
+    assert.match(panelSrc, new RegExp(act), `panel.js must handle ${act}`);
+    assert.match(sharedSrc, new RegExp(act), `shared.js must render ${act}`);
+  }
+});

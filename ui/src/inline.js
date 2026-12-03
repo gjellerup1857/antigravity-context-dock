@@ -449,7 +449,7 @@ async function init() {
     return;
   }
 
-  app = new App({ name: "Context Dock Inline", version: "1.4.2" });
+  app = new App({ name: "Context Dock Inline", version: "1.5.0" });
   app.ontoolresult = (result) => {
     if (result?.structuredContent) {
       applyPayload(result.structuredContent, false);

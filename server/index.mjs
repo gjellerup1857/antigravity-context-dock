@@ -86,7 +86,7 @@ async function main() {
   const manager = new ContextDockManager({ dataDir });
 
   const server = new McpServer(
-    { name: "context-dock", version: "1.4.2" },
+    { name: "context-dock", version: "1.5.0" },
     { capabilities: { resources: {}, tools: {} } }
   );
 

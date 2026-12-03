@@ -23,6 +23,7 @@ import {
   dispatchSmartHandoff,
   escapeHtml,
   fmtTok,
+  openFileInHost,
   renderCulpritsList,
   renderHealthHero,
   renderTurnMinimap,
@@ -39,6 +40,9 @@ let state = {
   tab: "health", // "health" | "sessions" | "settings"
   showHandoffView: false,
   selectedTurnIndex: -1,
+  turnDetailsExpanded: false,
+  turnPromptExpanded: false,
+  expandedCulpritIndex: -1,
   selectedConversationId: "",
   activeConversationId: "",
   pinnedByUser: false,
@@ -129,6 +133,11 @@ function applyPayload(payload, preserveTab = false) {
       state.selectedTurnIndex >= (payload.analysis.turns?.length || 0)
     ) {
       state.selectedTurnIndex = Math.max(0, (payload.analysis.turns?.length || 1) - 1);
+      if (prevCid !== state.selectedConversationId) {
+        state.turnDetailsExpanded = false;
+        state.turnPromptExpanded = false;
+        state.expandedCulpritIndex = -1;
+      }
     }
   }
   if (typeof payload.activeConversationId === "string") {
@@ -302,15 +311,20 @@ function renderHealthTab(t) {
           analysis: a,
           selectedTurnIndex: state.selectedTurnIndex,
           orientation: state.settings.minimapOrientation,
+          turnDetailsExpanded: state.turnDetailsExpanded,
+          turnPromptExpanded: state.turnPromptExpanded,
           t,
         })}
       </div>
     </div>
     <div class="card">
       <div class="card-header">
-        <div class="card-title">${escapeHtml(t("culpritsTitle"))}</div>
+        <div>
+          <div class="card-title">${escapeHtml(t("culpritsTitle"))}</div>
+          <div class="card-subtitle">${escapeHtml(t("culpritsHint"))}</div>
+        </div>
       </div>
-      ${renderCulpritsList(a, t, 5)}
+      ${renderCulpritsList(a, t, 5, state.expandedCulpritIndex)}
     </div>
     <div class="action-bar" data-tour="step-2">
       <button type="button" class="btn ${isDanger ? "btn-danger-cta" : "btn-primary"} btn-grow" data-action="open-handoff">
@@ -949,8 +963,58 @@ rootEl.addEventListener("click", async (e) => {
     await refreshState();
     showToast(t("toastRefreshed"));
   } else if (action === "select-turn") {
-    state.selectedTurnIndex = Number(el.getAttribute("data-idx"));
+    const turnsLen = state.analysis?.turns?.length || 0;
+    const nextIdx = Number(el.getAttribute("data-idx"));
+    if (Number.isFinite(nextIdx) && nextIdx >= 0 && nextIdx < turnsLen) {
+      state.selectedTurnIndex = nextIdx;
+      state.turnPromptExpanded = false;
+      render();
+    }
+  } else if (action === "toggle-turn-details") {
+    state.turnDetailsExpanded = !state.turnDetailsExpanded;
     render();
+  } else if (action === "toggle-turn-prompt") {
+    state.turnPromptExpanded = !state.turnPromptExpanded;
+    render();
+  } else if (action === "toggle-culprit") {
+    const idx = Number(el.getAttribute("data-idx"));
+    state.expandedCulpritIndex = state.expandedCulpritIndex === idx ? -1 : idx;
+    render();
+  } else if (action === "jump-turn") {
+    const turnNum = Number(el.getAttribute("data-turn-index"));
+    const turns = Array.isArray(state.analysis?.turns) ? state.analysis.turns : [];
+    const foundIdx = turns.findIndex((x) => x.turnIndex === turnNum);
+    if (foundIdx >= 0) {
+      state.selectedTurnIndex = foundIdx;
+      state.turnDetailsExpanded = true;
+      state.turnPromptExpanded = false;
+      render();
+      requestAnimationFrame(() => {
+        const selBlock = rootEl.querySelector(".turn-block.selected, .turn-pill-v.selected");
+        if (selBlock) {
+          try {
+            selBlock.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+          } catch {}
+        }
+        const insp = document.getElementById("cd-turn-inspector");
+        if (insp) {
+          try {
+            insp.scrollIntoView({ behavior: "smooth", block: "center" });
+          } catch {}
+          insp.classList.add("is-flash");
+          setTimeout(() => insp.classList.remove("is-flash"), 900);
+        }
+      });
+    }
+  } else if (action === "open-file") {
+    const filePath = el.getAttribute("data-path") || "";
+    await openFileInHost(app, filePath, showToast, t);
+  } else if (action === "copy-text") {
+    const text = el.getAttribute("data-text") || "";
+    if (text) {
+      await copyToClipboard(text);
+      showToast(t("toastCopied"));
+    }
   } else if (action === "set-orient") {
     const orient = el.getAttribute("data-orient");
     await updateSettings({ minimapOrientation: orient }, true);
@@ -1112,7 +1176,7 @@ async function init() {
     return;
   }
 
-  app = new App({ name: "Context Dock", version: "1.4.2" });
+  app = new App({ name: "Context Dock", version: "1.5.0" });
   app.ontoolresult = (result) => {
     if (result?.structuredContent) {
       applyPayload(result.structuredContent, false);
