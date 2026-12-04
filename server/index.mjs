@@ -86,7 +86,7 @@ async function main() {
   const manager = new ContextDockManager({ dataDir });
 
   const server = new McpServer(
-    { name: "context-dock", version: "1.6.1" },
+    { name: "context-dock", version: "1.6.2" },
     { capabilities: { resources: {}, tools: {} } }
   );
 
@@ -308,6 +308,12 @@ async function main() {
           .optional()
           .describe("Optional conversation ID to inspect."),
       },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
       _meta: {
         ui: { resourceUri: PANEL_URI },
         "com.google.antigravity/ui": {
@@ -359,6 +365,12 @@ async function main() {
           .optional()
           .describe("Optional conversation ID to inspect."),
       },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
       _meta: {
         ui: { resourceUri: INLINE_URI },
       },
@@ -400,6 +412,12 @@ async function main() {
           .optional()
           .describe("Optional conversation ID to distill."),
       },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
       _meta: {
         ui: { resourceUri: INLINE_URI },
       },
@@ -440,6 +458,12 @@ async function main() {
         conversationId: z.string().optional(),
         hostConversationId: z.string().optional(),
         includeSessions: z.boolean().optional(),
+      },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
       },
       _meta: {
         ui: { resourceUri: PANEL_URI, visibility: ["app"] },
@@ -491,6 +515,12 @@ async function main() {
         conversationId: z.string().optional(),
         hostConversationId: z.string().optional(),
       },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
       _meta: {
         ui: { resourceUri: PANEL_URI, visibility: ["app"] },
       },
@@ -529,6 +559,12 @@ async function main() {
         includeRecentRequests: z.boolean().optional(),
         includeTranscriptRef: z.boolean().optional(),
         customNote: z.string().optional(),
+      },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
       },
       _meta: {
         ui: { resourceUri: INLINE_URI, visibility: ["app"] },
