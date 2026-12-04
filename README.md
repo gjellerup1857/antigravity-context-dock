@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://m8ven.ai/mcp/gjellerup1857/antigravity-context-dock?s=readme"><img src="https://m8ven.ai/badge/mcp/gjellerup1857/antigravity-context-dock" alt="M8ven Verified: Grade A" /></a>
+  <a href="https://m8ven.ai/mcp/gjellerup1857/antigravity-context-dock?s=readme"><img src="https://m8ven.ai/badge/mcp/gjellerup1857/antigravity-context-dock" alt="M8ven Verified" /></a>
   <a href="https://github.com/gjellerup1857/antigravity-context-dock/releases/latest"><img src="https://img.shields.io/badge/version-v1.6.2-4f46e5?style=flat-square" alt="Version v1.6.2" /></a>
   <img src="https://img.shields.io/badge/runtime_deps-0_(self--contained)-16a34a?style=flat-square" alt="Zero runtime dependencies" />
   <img src="https://img.shields.io/badge/chat_hook_cost-0_LLM_tokens-0284c7?style=flat-square" alt="Zero LLM tokens" />
