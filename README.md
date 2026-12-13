@@ -23,6 +23,13 @@
 
 ---
 
+## What Problem It Solves & Value Delivered
+
+- **Problem Solved**: Eliminates silent **Context Rot** in long AI sessions — where early constraints fade, fixed bugs reappear, auto-compaction drops token counts to create a false sense of freshness, token-spiking tool calls stay invisible, and manually summarizing 400k-token sessions to open a new chat wastes 5–10 minutes every cycle.
+- **Value Delivered**: Turns real local `transcript.jsonl` & `.pbtxt` telemetry into a 5-dimension health score (`0–100`), color-coded Turn Minimap with blue compaction dividers, Top 5 Bloat Culprits attribution, **0-LLM-token** chat alert strips, and **1-click Smart Handoff** (compressing bloated chats into ~700 tokens with active-topic focus, nested Git discovery, and pre-truncation secret redaction — saving up to 99% context overhead). Hardened with path/symlink traversal blocking and `0600`/`0700` local state protection (23/23 tests passing).
+
+---
+
 ## Before vs. After Context Dock
 
 | Workflow | Before (Flying Blind in Long Chats) | After (With Context Dock) |
@@ -128,28 +135,19 @@ Context Dock reads real metrics from Antigravity's local `transcript.jsonl` (`in
 
 ## Installation
 
-### Option 1: One-Line Install from Release (Recommended)
+### Option 1: Install via Antigravity CLI (Recommended)
 
-**macOS / Linux:**
+This repository includes pre-built zero-dependency bundles (`dist/` and `scripts/`), so no `npm install` is required:
+
 ```bash
-curl -fsSL https://github.com/gjellerup1857/antigravity-context-dock/releases/latest/download/context-dock-v1.3.0.zip -o /tmp/context-dock.zip \
-  && unzip -q -o /tmp/context-dock.zip -d /tmp/context-dock-pkg \
-  && bash /tmp/context-dock-pkg/install.sh \
-  && rm -rf /tmp/context-dock.zip /tmp/context-dock-pkg
-```
-
-**Windows (PowerShell):**
-```powershell
-Invoke-WebRequest https://github.com/gjellerup1857/antigravity-context-dock/releases/latest/download/context-dock-v1.3.0.zip -OutFile "$env:TEMP\context-dock.zip"
-Expand-Archive "$env:TEMP\context-dock.zip" "$env:TEMP\context-dock-pkg" -Force
-& "$env:TEMP\context-dock-pkg\install.ps1"
+agy plugin install https://github.com/gjellerup1857/antigravity-context-dock
 ```
 
 ### Option 2: Install from Source
 ```bash
 git clone https://github.com/gjellerup1857/antigravity-context-dock.git
 cd antigravity-context-dock
-npm install
+npm ci
 npm run build
 npm test
 ./install.sh          # or .\install.ps1 on Windows
@@ -183,16 +181,17 @@ agy plugin validate ~/.gemini/config/plugins/context-dock
 
 ---
 
-## Antigravity Dock Family
+## Antigravity Plugin Ecosystem
 
-Context Dock is part of the open-source **Antigravity Dock** suite — four zero-dependency, 100% local native MCP App plugins that work seamlessly together:
+Context Dock is part of the open-source **Antigravity Plugin Ecosystem** — five zero-runtime-dependency, 100% local native MCP App plugins that cover the full AI engineering lifecycle:
 
 | Plugin | Focus | Slash Commands | Repository |
 | :--- | :--- | :--- | :--- |
-| **Skill Dock** | Local skill library browser, on-demand loader & two-way diff sync | `/skill-dock` | [gjellerup1857/antigravity-skill-dock](https://github.com/gjellerup1857/antigravity-skill-dock) |
-| **Agent Dock** | Inline custom agent builder, `@rules:agent-` bridge & subagent radar | `/new-agent`, `/save-agent`, `/agent-dock` | [gjellerup1857/antigravity-agent-dock](https://github.com/gjellerup1857/antigravity-agent-dock) |
-| **MCP Dock** | Stdio / Streamable HTTP MCP creator, JSON importer & live tester | `/new-mcp`, `/mcp-dock` | [gjellerup1857/antigravity-mcp-dock](https://github.com/gjellerup1857/antigravity-mcp-dock) |
+| **Ora** | Dual k-hop code/feature graphs, CaptureOnce secret firewall, bilingual BM25 traces & evidence-gated DAG autopilot | `/ora` | [gjellerup1857/antigravity-ora](https://github.com/gjellerup1857/antigravity-ora) |
 | **Context Dock** | Conversation health score, color-coded Turn Minimap, 0-token alerts & Smart Handoff | `/context`, `/handoff`, `/context-dock` | [gjellerup1857/antigravity-context-dock](https://github.com/gjellerup1857/antigravity-context-dock) |
+| **Skill Dock** | Local skill/MCP/plugin library browser, on-demand loader, Skill Mixer dedup & two-way diff sync | `/skill-dock` | [gjellerup1857/antigravity-skill-dock](https://github.com/gjellerup1857/antigravity-skill-dock) |
+| **Agent Dock** | Inline custom agent builder, `@rules:agent-` bridge & live subagent radar | `/new-agent`, `/save-agent`, `/agent-dock` | [gjellerup1857/antigravity-agent-dock](https://github.com/gjellerup1857/antigravity-agent-dock) |
+| **MCP Dock** | Stdio / Streamable HTTP MCP creator, JSON importer, live SSRF-safe probe & 3-scope manager | `/new-mcp`, `/mcp-dock` | [gjellerup1857/antigravity-mcp-dock](https://github.com/gjellerup1857/antigravity-mcp-dock) |
 
 ---
 

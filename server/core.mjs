@@ -14,6 +14,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
 
 export const VALID_DISPLAY_MODES = ["both", "chat_only", "sidebar_only"];
@@ -128,21 +129,178 @@ function clamp(n, min, max) {
   return Math.max(min, Math.min(max, n));
 }
 
-function safeReadJson(filePath, fallback = null) {
-  try {
-    if (!fs.existsSync(filePath)) return fallback;
-    return JSON.parse(fs.readFileSync(filePath, "utf8"));
-  } catch {
-    return fallback;
+const SAFE_CONVERSATION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+
+export function isSafeConversationId(cid) {
+  if (typeof cid !== "string") return false;
+  const s = cid.trim();
+  if (!s || s !== cid) return false;
+  if (s === "." || s === ".." || s.includes("..") || s.includes("/") || s.includes("\\")) return false;
+  return SAFE_CONVERSATION_ID_RE.test(s);
+}
+
+/**
+ * Redact common credential / token / secret patterns from text before truncation or handoff export.
+ * Preserves numeric token counts (e.g. "tokens: 45000") while redacting real credential values.
+ */
+export function redactSecrets(input) {
+  if (typeof input !== "string" || !input) return "";
+  let out = input;
+  // 1. Authorization Bearer / Basic headers
+  out = out.replace(/(Bearer\s+)[A-Za-z0-9._~+/-]{8,}=*/gi, "$1[REDACTED]");
+  // 2. Known provider token prefixes
+  out = out.replace(/\bsk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{12,}\b/g, "[REDACTED_KEY]");
+  out = out.replace(/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{16,}\b/g, "[REDACTED_TOKEN]");
+  out = out.replace(/\bgithub_pat_[A-Za-z0-9_]{20,}\b/g, "[REDACTED_TOKEN]");
+  out = out.replace(/\bAIza[0-9A-Za-z_-]{20,}\b/g, "[REDACTED_KEY]");
+  out = out.replace(/\bxox[baprs]-[0-9A-Za-z-]{10,}\b/g, "[REDACTED_TOKEN]");
+  out = out.replace(/\bAKIA[0-9A-Z]{16}\b/g, "[REDACTED_KEY]");
+  // 3. URLs with embedded user:pass credentials (scheme:// or protocol-relative //)
+  out = out.replace(/((?:[a-zA-Z][a-zA-Z0-9+.-]*:)?\/\/)([^:@/\s]+):([^@/\s]+)@/g, "$1***:***@");
+  // 4. Key=Value and JSON/YAML Key: Value credential assignments (skip pure numeric values like token: 12000)
+  out = out.replace(
+    /((?:["']?[A-Za-z0-9_.-]*?(?:api[_-]?key|access[_-]?token|auth[_-]?token|refresh[_-]?token|client[_-]?secret|private[_-]?key|secret[_-]?key|secret|password|passwd|token)["']?)\s*[:=]\s*)(?:"([^"\r\n]{4,})"|'([^'\r\n]{4,})'|([^\s,;'"`<>[\]{}]{6,}))/gi,
+    (full, prefix, dq, sq, bare) => {
+      const val = dq ?? sq ?? bare ?? "";
+      if (!val || /^\[REDACTED/i.test(val) || /^\d+(?:\.\d+)?$/.test(val)) {
+        return full;
+      }
+      if (dq !== undefined) return `${prefix}"[REDACTED]"`;
+      if (sq !== undefined) return `${prefix}'[REDACTED]'`;
+      return `${prefix}[REDACTED]`;
+    }
+  );
+  return out;
+}
+
+function ensureDirMode(dir, dirMode = null) {
+  fs.mkdirSync(dir, dirMode ? { recursive: true, mode: dirMode } : { recursive: true });
+  if (dirMode && process.platform !== "win32") {
+    try {
+      fs.chmodSync(dir, dirMode);
+    } catch {}
   }
 }
 
-function atomicWriteJson(filePath, data) {
+function readJsonStrict(filePath) {
+  let rawText;
+  try {
+    rawText = fs.readFileSync(filePath, "utf8");
+  } catch (err) {
+    if (err && err.code === "ENOENT") {
+      return { status: "missing", data: null, rawText: null, error: null, errorCode: "ENOENT" };
+    }
+    return {
+      status: "unreadable",
+      data: null,
+      rawText: null,
+      error: err?.message || String(err),
+      errorCode: err?.code || "READ_ERROR",
+    };
+  }
+  try {
+    const parsed = JSON.parse(rawText);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {
+        status: "corrupted",
+        data: null,
+        rawText,
+        error: "JSON root must be an object",
+        errorCode: "INVALID_SHAPE",
+      };
+    }
+    return { status: "ok", data: parsed, rawText, error: null, errorCode: null };
+  } catch (err) {
+    return {
+      status: "corrupted",
+      data: null,
+      rawText,
+      error: err?.message || "Invalid JSON",
+      errorCode: "SYNTAX_ERROR",
+    };
+  }
+}
+
+function safeReadJson(filePath, fallback = null) {
+  const res = readJsonStrict(filePath);
+  return res.status === "ok" ? res.data : fallback;
+}
+
+function atomicWriteJson(filePath, data, { mode = 0o600, dirMode = 0o700 } = {}) {
   const dir = path.dirname(filePath);
-  fs.mkdirSync(dir, { recursive: true });
-  const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + "\n", "utf8");
-  fs.renameSync(tmp, filePath);
+  ensureDirMode(dir, dirMode);
+  const tmp = path.join(
+    dir,
+    `.${path.basename(filePath)}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`
+  );
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + "\n", mode ? { encoding: "utf8", mode } : "utf8");
+    if (mode && process.platform !== "win32") {
+      try {
+        fs.chmodSync(tmp, mode);
+      } catch {}
+    }
+    fs.renameSync(tmp, filePath);
+  } catch (err) {
+    try {
+      if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+    } catch {}
+    throw err;
+  }
+}
+
+function backupCorruptedJson(dataDir, filePath, rawText, reason = "corrupted") {
+  if (typeof rawText !== "string" || !dataDir) return "";
+  try {
+    ensureDirMode(dataDir, 0o700);
+    const backupsDir = path.join(dataDir, "backups");
+    ensureDirMode(backupsDir, 0o700);
+    const base = path.basename(filePath).replace(/[^a-z0-9._-]/gi, "_");
+    const hash8 = crypto.createHash("sha256").update(rawText).digest("hex").slice(0, 8);
+    const backupPath = path.join(backupsDir, `${base}.${reason}.${hash8}.bak`);
+    if (!fs.existsSync(backupPath)) {
+      const tmp = path.join(
+        backupsDir,
+        `.${path.basename(backupPath)}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`
+      );
+      try {
+        fs.writeFileSync(tmp, rawText, { encoding: "utf8", mode: 0o600 });
+        if (process.platform !== "win32") {
+          try {
+            fs.chmodSync(tmp, 0o600);
+          } catch {}
+        }
+        fs.renameSync(tmp, backupPath);
+      } catch (err) {
+        try {
+          if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+        } catch {}
+        throw err;
+      }
+    } else if (process.platform !== "win32") {
+      try {
+        fs.chmodSync(backupPath, 0o600);
+      } catch {}
+    }
+    try {
+      const files = fs
+        .readdirSync(backupsDir)
+        .filter((f) => f.endsWith(".bak"))
+        .map((f) => {
+          const p = path.join(backupsDir, f);
+          return { p, mtime: fs.statSync(p).mtimeMs };
+        })
+        .sort((a, b) => b.mtime - a.mtime);
+      for (const old of files.slice(20)) {
+        try {
+          fs.unlinkSync(old.p);
+        } catch {}
+      }
+    } catch {}
+    return backupPath;
+  } catch {
+    return "";
+  }
 }
 
 export function normalizeSettings(input = {}) {
@@ -1423,7 +1581,7 @@ export function analyzeTranscript(transcriptPath, conversationId = "", settingsI
 function readGitSummaryInDir(dirPath) {
   if (!dirPath || !fs.existsSync(dirPath)) return null;
   try {
-    const inside = execFileSync("git", ["rev-parse", "--is-inside-work-tree"], {
+    const inside = execFileSync("git", ["-c", "core.fsmonitor=false", "rev-parse", "--is-inside-work-tree"], {
       cwd: dirPath,
       encoding: "utf8",
       timeout: 2000,
@@ -1433,7 +1591,7 @@ function readGitSummaryInDir(dirPath) {
 
     let repoRoot = path.resolve(dirPath);
     try {
-      const top = execFileSync("git", ["rev-parse", "--show-toplevel"], {
+      const top = execFileSync("git", ["-c", "core.fsmonitor=false", "rev-parse", "--show-toplevel"], {
         cwd: dirPath,
         encoding: "utf8",
         timeout: 2000,
@@ -1444,7 +1602,7 @@ function readGitSummaryInDir(dirPath) {
 
     let branch = "HEAD";
     try {
-      branch = execFileSync("git", ["symbolic-ref", "--short", "HEAD"], {
+      branch = execFileSync("git", ["-c", "core.fsmonitor=false", "symbolic-ref", "--short", "HEAD"], {
         cwd: repoRoot,
         encoding: "utf8",
         timeout: 2000,
@@ -1452,7 +1610,7 @@ function readGitSummaryInDir(dirPath) {
       }).trim();
     } catch {
       try {
-        branch = execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
+        branch = execFileSync("git", ["-c", "core.fsmonitor=false", "rev-parse", "--abbrev-ref", "HEAD"], {
           cwd: repoRoot,
           encoding: "utf8",
           timeout: 2000,
@@ -1463,7 +1621,7 @@ function readGitSummaryInDir(dirPath) {
 
     let status = [];
     try {
-      status = execFileSync("git", ["status", "--short"], {
+      status = execFileSync("git", ["-c", "core.fsmonitor=false", "status", "--short"], {
         cwd: repoRoot,
         encoding: "utf8",
         timeout: 2500,
@@ -1477,12 +1635,16 @@ function readGitSummaryInDir(dirPath) {
 
     let diffStat = [];
     try {
-      diffStat = execFileSync("git", ["diff", "--stat"], {
-        cwd: repoRoot,
-        encoding: "utf8",
-        timeout: 2500,
-        stdio: ["ignore", "pipe", "ignore"],
-      })
+      diffStat = execFileSync(
+        "git",
+        ["--no-pager", "-c", "core.fsmonitor=false", "diff", "--no-ext-diff", "--no-textconv", "--stat"],
+        {
+          cwd: repoRoot,
+          encoding: "utf8",
+          timeout: 2500,
+          stdio: ["ignore", "pipe", "ignore"],
+        }
+      )
         .trim()
         .split("\n")
         .filter(Boolean)
@@ -1491,12 +1653,16 @@ function readGitSummaryInDir(dirPath) {
 
     let recentCommits = [];
     try {
-      recentCommits = execFileSync("git", ["log", "-n", "3", "--oneline"], {
-        cwd: repoRoot,
-        encoding: "utf8",
-        timeout: 2500,
-        stdio: ["ignore", "pipe", "ignore"],
-      })
+      recentCommits = execFileSync(
+        "git",
+        ["--no-pager", "-c", "core.fsmonitor=false", "log", "--no-ext-diff", "--no-textconv", "-n", "3", "--oneline"],
+        {
+          cwd: repoRoot,
+          encoding: "utf8",
+          timeout: 2500,
+          stdio: ["ignore", "pipe", "ignore"],
+        }
+      )
         .trim()
         .split("\n")
         .filter(Boolean)
@@ -1548,7 +1714,9 @@ export function buildCompactCommand(analysis) {
     analysis?.recentUserPrompts?.[analysis.recentUserPrompts.length - 1] ||
     analysis?.title ||
     "current active implementation";
-  const cleanFocus = String(pick).replace(/[\r\n`]+/g, " ").trim().slice(0, 72);
+  // Redact BEFORE truncating so long secrets crossing the 72-char boundary are never leaked partially
+  const redacted = redactSecrets(String(pick));
+  const cleanFocus = redacted.replace(/[\r\n`]+/g, " ").trim().slice(0, 72);
   return `/compact Keep only decisions, modified files, and remaining steps for: ${cleanFocus}`;
 }
 
@@ -1580,7 +1748,7 @@ export function buildHandoffDraft({
       : Array.isArray(a.recentUserPrompts)
         ? a.recentUserPrompts.filter((p) => !isLowSignalPrompt(p))
         : [];
-  const focus = deriveCurrentFocus({
+  const rawFocus = deriveCurrentFocus({
     firstSubstantivePrompt: a.firstSubstantivePrompt || a.title || "",
     substantivePrompts: substantiveList,
     allPrompts: Array.isArray(a.recentUserPrompts) ? a.recentUserPrompts : [],
@@ -1590,10 +1758,14 @@ export function buildHandoffDraft({
     compactions: Number(a.compactions) || 0,
     fallbackTitle: a.title || "",
   });
+  const focus = {
+    ...rawFocus,
+    objective: redactSecrets(rawFocus.objective || ""),
+  };
 
   if (includeGoal) {
     lines.push("## 1. Current Objective");
-    lines.push(`- ${focus.objective || a.title || "Continue ongoing task"}`);
+    lines.push(`- ${focus.objective || redactSecrets(a.title || "") || "Continue ongoing task"}`);
     if (activeProjectDir && (!workspace || path.resolve(activeProjectDir) !== path.resolve(workspace))) {
       lines.push(`- Active Project: \`${activeProjectDir}\``);
     }
@@ -1601,7 +1773,7 @@ export function buildHandoffDraft({
       lines.push(`- Workspace: \`${workspace}\``);
     }
     if (a.lastAssistantSummary) {
-      lines.push(`- Latest Completed Status: ${a.lastAssistantSummary}`);
+      lines.push(`- Latest Completed Status: ${redactSecrets(a.lastAssistantSummary)}`);
     }
     lines.push("");
   }
@@ -1638,7 +1810,9 @@ export function buildHandoffDraft({
     if (recentDirectives.length > 0) {
       lines.push("## 2. Recent User Directives");
       for (const req of recentDirectives) {
-        const trimmed = req.length > 180 ? req.slice(0, 177) + "..." : req;
+        // Redact secrets BEFORE truncating so secrets straddling char 177 cannot bypass detection
+        const redactedReq = redactSecrets(req);
+        const trimmed = redactedReq.length > 180 ? redactedReq.slice(0, 177) + "..." : redactedReq;
         lines.push(`- ${trimmed}`);
       }
       lines.push("");
@@ -1690,6 +1864,10 @@ export function buildHandoffDraft({
         lines.push("```");
       }
       if (Array.isArray(gitInfo.recentCommits) && gitInfo.recentCommits.length > 0) {
+        gitInfo = {
+          ...gitInfo,
+          recentCommits: gitInfo.recentCommits.map((c) => redactSecrets(c)),
+        };
         lines.push("Recent commits:");
         lines.push("```");
         lines.push(...gitInfo.recentCommits);
@@ -1701,7 +1879,7 @@ export function buildHandoffDraft({
 
   if (customNote && customNote.trim()) {
     lines.push("## Additional Instructions");
-    lines.push(customNote.trim());
+    lines.push(redactSecrets(customNote.trim()));
     lines.push("");
   }
 
@@ -1819,13 +1997,21 @@ export class ContextDockManager {
   }
 
   saveSettings(patch = {}) {
-    const current = this.getSettings();
+    const settingsPath = this.getSettingsPath();
+    const before = readJsonStrict(settingsPath);
+    if (before.status === "unreadable") {
+      throw new Error(`Cannot read settings "${settingsPath}" (${before.errorCode}: ${before.error}). Refusing to overwrite.`);
+    }
+    if (before.status === "corrupted") {
+      backupCorruptedJson(this.dataDir, settingsPath, before.rawText, "settings");
+    }
+    const current = normalizeSettings(before.status === "ok" ? before.data : {});
     const mergedColors =
       patch && patch.colors && typeof patch.colors === "object"
         ? { ...current.colors, ...patch.colors }
         : current.colors;
     const merged = normalizeSettings({ ...current, ...patch, colors: mergedColors });
-    atomicWriteJson(this.getSettingsPath(), merged);
+    atomicWriteJson(settingsPath, merged, { mode: 0o600, dirMode: 0o700 });
     return merged;
   }
 
@@ -2075,7 +2261,21 @@ export class ContextDockManager {
     projectId = "",
   } = {}) {
     if (!conversationId && !transcriptPath && !workspace) return null;
-    const state = this.getActiveSessionData();
+    const sessionPath = this.getActiveSessionPath();
+    const before = readJsonStrict(sessionPath);
+    if (before.status === "unreadable") {
+      return null;
+    }
+    if (before.status === "corrupted") {
+      backupCorruptedJson(this.dataDir, sessionPath, before.rawText, "session");
+    }
+    const state =
+      before.status === "ok" && before.data
+        ? {
+            active: before.data.active || null,
+            sessions: before.data.sessions && typeof before.data.sessions === "object" ? before.data.sessions : {},
+          }
+        : { active: null, sessions: {} };
     const now = new Date().toISOString();
     const prev = conversationId && state.sessions[conversationId] ? state.sessions[conversationId] : {};
     const effectiveProjectId = projectId || prev.projectId || process.env.ANTIGRAVITY_PROJECT_ID || "";
@@ -2131,15 +2331,47 @@ export class ContextDockManager {
     return entry;
   }
 
+  _isPathInsideAnyBrainDir(candidatePath, { requireTranscriptFile = false } = {}) {
+    if (typeof candidatePath !== "string" || !candidatePath.trim()) return false;
+    let realCand;
+    try {
+      realCand = fs.realpathSync(candidatePath);
+    } catch {
+      return false;
+    }
+    if (requireTranscriptFile && path.basename(realCand) !== "transcript.jsonl") {
+      return false;
+    }
+    for (const root of this.brainDirs) {
+      if (!root) continue;
+      let realRoot;
+      try {
+        realRoot = fs.realpathSync(root);
+      } catch {
+        continue;
+      }
+      const rel = path.relative(realRoot, realCand);
+      if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   findTranscriptByConversationId(conversationId) {
-    if (!conversationId) return "";
+    if (!isSafeConversationId(conversationId)) return "";
     const tracked = this.getActiveSessionData().sessions?.[conversationId];
-    if (tracked?.transcriptPath && fs.existsSync(tracked.transcriptPath)) {
+    if (
+      tracked?.transcriptPath &&
+      this._isPathInsideAnyBrainDir(tracked.transcriptPath, { requireTranscriptFile: true })
+    ) {
       return tracked.transcriptPath;
     }
     for (const root of this.brainDirs) {
       const candidate = path.join(root, conversationId, ".system_generated", "logs", "transcript.jsonl");
-      if (fs.existsSync(candidate)) return candidate;
+      if (this._isPathInsideAnyBrainDir(candidate, { requireTranscriptFile: true })) {
+        return candidate;
+      }
     }
     return "";
   }
@@ -2166,7 +2398,8 @@ export class ContextDockManager {
     const candidates = new Map();
 
     const addCandidate = (cid, tp, trackedInfo = null) => {
-      if (!cid || !tp || !fs.existsSync(tp)) return;
+      if (!isSafeConversationId(cid) || !tp) return;
+      if (!this._isPathInsideAnyBrainDir(tp, { requireTranscriptFile: true })) return;
       let st;
       try {
         st = fs.statSync(tp);
@@ -2397,7 +2630,7 @@ export class ContextDockManager {
     }
 
     const resolveById = (cid, reason, hostArtifactsDir = "", allowMissingTranscript = false) => {
-      if (!cid) return null;
+      if (!isSafeConversationId(cid)) return null;
       const existing = candidates.get(cid);
       if (existing) {
         return {
@@ -2406,18 +2639,22 @@ export class ContextDockManager {
           currentRootProject,
         };
       }
-      const artifactTp = hostArtifactsDir
-        ? path.join(hostArtifactsDir, ".system_generated", "logs", "transcript.jsonl")
+      const safeArtifactDir =
+        hostArtifactsDir && this._isPathInsideAnyBrainDir(hostArtifactsDir) ? hostArtifactsDir : "";
+      const artifactCandidate = safeArtifactDir
+        ? path.join(safeArtifactDir, ".system_generated", "logs", "transcript.jsonl")
         : "";
-      const tp =
-        (artifactTp && fs.existsSync(artifactTp) ? artifactTp : "") ||
-        this.findTranscriptByConversationId(cid);
+      const artifactTp =
+        artifactCandidate && this._isPathInsideAnyBrainDir(artifactCandidate, { requireTranscriptFile: true })
+          ? artifactCandidate
+          : "";
+      const tp = artifactTp || this.findTranscriptByConversationId(cid);
       if (tp || allowMissingTranscript) {
         const ann = envMeta.annotationsMap.get(cid);
         const trackedEntry = tracked.sessions?.[cid] || null;
         return {
           conversationId: cid,
-          transcriptPath: tp || artifactTp || "",
+          transcriptPath: tp || "",
           workspace: trackedEntry?.workspace || "",
           projectId: trackedEntry?.projectId || "",
           projectName: trackedEntry?.projectName || "",
@@ -2598,7 +2835,18 @@ export class ContextDockManager {
       return {};
     }
 
-    const hookState = safeReadJson(this.getHookStatePath(), { conversations: {} });
+    const hookStatePath = this.getHookStatePath();
+    const hookBefore = readJsonStrict(hookStatePath);
+    if (hookBefore.status === "unreadable") {
+      return {};
+    }
+    if (hookBefore.status === "corrupted") {
+      backupCorruptedJson(this.dataDir, hookStatePath, hookBefore.rawText, "hook_state");
+    }
+    const hookState =
+      hookBefore.status === "ok" && hookBefore.data
+        ? hookBefore.data
+        : { conversations: {} };
     if (!hookState.conversations || typeof hookState.conversations !== "object") {
       hookState.conversations = {};
     }

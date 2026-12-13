@@ -11,15 +11,18 @@ import {
   DEFAULT_SETTINGS,
   analyzeTranscript,
   buildCompactChatMinimap,
+  buildCompactCommand,
   buildHandoffDraft,
   decodePbtxtString,
   extractAssistantSummary,
   hexToChatSymbol,
   isLowSignalPrompt,
+  isSafeConversationId,
   loadProjectsIndex,
   matchProjectByPath,
   normalizeSettings,
   parsePbtxtAnnotation,
+  redactSecrets,
 } from "../server/core.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -1385,5 +1388,183 @@ test("MCP server tools/list exposes all 4 standard annotations on every tool", a
   } finally {
     child.kill();
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("Security Hardening: blocks conversationId, hostConversationId, hostArtifactsDir & tracked.transcriptPath traversal and symlinks", () => {
+  const tmp = mkTmpDir("cd-sec-path-");
+  try {
+    const brainDir = path.join(tmp, "brain");
+    const dataDir = path.join(tmp, "data");
+    const outsideDir = path.join(tmp, "outside");
+    fs.mkdirSync(brainDir, { recursive: true });
+    fs.mkdirSync(dataDir, { recursive: true });
+
+    const outsideTp = path.join(outsideDir, ".system_generated", "logs", "transcript.jsonl");
+    writeJsonl(outsideTp, [{ step_index: 0, type: "USER_INPUT", content: "OUTSIDE_SECRET_DO_NOT_READ" }]);
+
+    // Valid conversation inside brainDir
+    const okTp = path.join(brainDir, "conv-safe-1", ".system_generated", "logs", "transcript.jsonl");
+    writeJsonl(okTp, [{ step_index: 0, type: "USER_INPUT", content: "Safe conversation" }]);
+
+    // Symlink inside brainDir pointing outside
+    if (process.platform !== "win32") {
+      fs.symlinkSync(outsideDir, path.join(brainDir, "conv-symlink"));
+    }
+
+    const mgr = new ContextDockManager({ dataDir, brainDirs: [brainDir] });
+
+    // Unsafe conversationId rejected
+    for (const badCid of ["../outside", "a/b", "a\\b", "..", ".", "conv\0bad"]) {
+      assert.equal(isSafeConversationId(badCid), false);
+      assert.equal(mgr.findTranscriptByConversationId(badCid), "");
+    }
+    assert.equal(isSafeConversationId("conv-safe-1"), true);
+
+    // Symlink conversation inside brainDir escaping outside must be blocked
+    if (process.platform !== "win32") {
+      assert.equal(mgr.findTranscriptByConversationId("conv-symlink"), "");
+    }
+
+    // Tampered active-session.json pointing outside brainDir must NOT be trusted
+    fs.writeFileSync(
+      mgr.getActiveSessionPath(),
+      JSON.stringify({
+        active: { conversationId: "conv-tampered", transcriptPath: outsideTp },
+        sessions: {
+          "conv-tampered": { conversationId: "conv-tampered", transcriptPath: outsideTp },
+        },
+      })
+    );
+    assert.equal(mgr.findTranscriptByConversationId("conv-tampered"), "");
+
+    // resolveCurrentConversation rejects unsafe hostConversationId & outside hostArtifactsDir
+    const resBadHost = mgr.resolveCurrentConversation("", null, [], {
+      hostConversationId: "../outside",
+      hostArtifactsDir: outsideDir,
+    });
+    assert.notEqual(resBadHost.conversationId, "../outside");
+    assert.notEqual(resBadHost.transcriptPath, outsideTp);
+
+    const resOutsideArt = mgr.resolveCurrentConversation("conv-new-1", null, [], {
+      hostConversationId: "conv-new-1",
+      hostArtifactsDir: outsideDir,
+    });
+    assert.equal(resOutsideArt.transcriptPath, "", "outside hostArtifactsDir must be ignored");
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("Security Hardening: redacts secrets BEFORE truncation across Handoff, buildCompactCommand, focus & customNote", () => {
+  // Long directive where secret straddles char 177 truncation boundary
+  const pad = "a".repeat(165);
+  const longDirectiveWithSecret = `${pad} Bearer super_secret_bearer_token_999999999 and tail`;
+  const compactLong = `${"b".repeat(60)} sk-proj-1234567890abcdef1234567890`;
+
+  const handoff = buildHandoffDraft({
+    analysis: {
+      conversationId: "conv-redact",
+      title: "Fix auth with https://alice:MyPass123!@db.internal/prod",
+      firstSubstantivePrompt: 'Use "api_key": "live_secret_value_abc" and token: secret_yaml_tok_99',
+      substantiveUserPrompts: [
+        longDirectiveWithSecret,
+        'API_KEY=plain_env_secret_7777 and GITHUB_TOKEN=ghp_1234567890abcdef1234567890',
+        "Keep context under tokens: 45000 while testing AIzaSyAbCdEfGhIjKlMnOpQrStUvWxYz",
+        compactLong,
+      ],
+      recentUserPrompts: [longDirectiveWithSecret, compactLong],
+      lastAssistantSummary: "Updated Authorization: Bearer assistant_secret_token_888",
+      touchedFiles: [],
+      userTurns: 4,
+      compactions: 0,
+      score: 75,
+      totalCtxTokens: 45000,
+    },
+    includeGit: false,
+    customNote: "Remember DB_PASSWORD=my_super_secret_pw and //bob:pw123@redis.local/0",
+  });
+
+  const combined = `${handoff.prompt}\n${handoff.compactCommand}\n${handoff.focus?.objective || ""}`;
+  for (const leaked of [
+    "super_secret_bearer_token_999999999",
+    "sk-proj-1234567890abcdef1234567890",
+    "MyPass123!",
+    "live_secret_value_abc",
+    "secret_yaml_tok_99",
+    "plain_env_secret_7777",
+    "ghp_1234567890abcdef1234567890",
+    "AIzaSyAbCdEfGhIjKlMnOpQrStUvWxYz",
+    "assistant_secret_token_888",
+    "my_super_secret_pw",
+    "pw123",
+  ]) {
+    assert.equal(combined.includes(leaked), false, `Secret leaked into handoff output: ${leaked}`);
+  }
+  // Pure numeric token count should NOT be falsely redacted
+  assert.ok(redactSecrets("Keep tokens: 45000").includes("45000"));
+  assert.equal(buildCompactCommand({ substantiveUserPrompts: [compactLong] }).includes("sk-proj-"), false);
+});
+
+test("Security Hardening: 0600/0700 tightening, corrupted backups & unreadable refusal on state files (DT-02)", () => {
+  const tmp = mkTmpDir("cd-sec-perm-");
+  try {
+    const dataDir = path.join(tmp, "data");
+    const brainDir = path.join(tmp, "brain");
+    fs.mkdirSync(dataDir, { recursive: true, mode: 0o755 });
+    fs.mkdirSync(brainDir, { recursive: true });
+    if (process.platform !== "win32") fs.chmodSync(dataDir, 0o755);
+
+    const mgr = new ContextDockManager({ dataDir, brainDirs: [brainDir] });
+
+    // 1. Corrupted settings.json -> backed up & rewritten cleanly with 0600/0700
+    const brokenSettings = "{ \"displayMode\": BROKEN";
+    fs.writeFileSync(mgr.getSettingsPath(), brokenSettings, { mode: 0o644 });
+    mgr.saveSettings({ displayMode: "sidebar_only" });
+
+    // 2. Corrupted active-session.json -> backed up & rewritten cleanly with 0600
+    fs.writeFileSync(mgr.getActiveSessionPath(), "{ broken session", { mode: 0o644 });
+    const tp = path.join(brainDir, "conv-p1", ".system_generated", "logs", "transcript.jsonl");
+    writeJsonl(tp, [
+      { step_index: 0, type: "USER_INPUT", content: "Hello" },
+      { step_index: 1, type: "PLANNER_RESPONSE", input_tokens: 1000 },
+    ]);
+    mgr.recordSessionActivity({ conversationId: "conv-p1", transcriptPath: tp, workspace: tmp });
+
+    // 3. Corrupted hook-state.json -> backed up & rewritten cleanly with 0600
+    fs.writeFileSync(mgr.getHookStatePath(), "{ broken hook", { mode: 0o644 });
+    mgr.saveSettings({ displayMode: "both", chatTrigger: "every_turn" });
+    mgr.evaluateHealthHook({
+      hookEventName: "PostInvocation",
+      conversationId: "conv-p1",
+      transcriptPath: tp,
+      workspacePaths: [tmp],
+    });
+
+    const backupsDir = path.join(dataDir, "backups");
+    const bakFiles = fs.readdirSync(backupsDir).filter((f) => f.endsWith(".bak"));
+    assert.ok(bakFiles.length >= 3, "Expected backups for settings, session, and hook-state");
+
+    if (process.platform !== "win32") {
+      assert.equal(fs.statSync(dataDir).mode & 0o777, 0o700);
+      assert.equal(fs.statSync(backupsDir).mode & 0o777, 0o700);
+      assert.equal(fs.statSync(mgr.getSettingsPath()).mode & 0o777, 0o600);
+      assert.equal(fs.statSync(mgr.getActiveSessionPath()).mode & 0o777, 0o600);
+      assert.equal(fs.statSync(mgr.getHookStatePath()).mode & 0o777, 0o600);
+      for (const bf of bakFiles) {
+        assert.equal(fs.statSync(path.join(backupsDir, bf)).mode & 0o777, 0o600);
+      }
+      // Unreadable settings.json must refuse overwrite (skip if running as root)
+      if (process.getuid && process.getuid() !== 0) {
+        fs.chmodSync(mgr.getSettingsPath(), 0o000);
+        try {
+          assert.throws(() => mgr.saveSettings({ displayMode: "chat_only" }), /Cannot read settings/);
+        } finally {
+          fs.chmodSync(mgr.getSettingsPath(), 0o600);
+        }
+      }
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
